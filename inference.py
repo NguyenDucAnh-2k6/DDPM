@@ -1,75 +1,46 @@
-import sys
-import os
-os.environ["KMP_DUPLICATE_LIB_OK"] = "TRUE"
+"""Sample from a checkpoint: an image grid and one denoising sequence.
 
-sys.path.append(os.path.dirname(os.path.abspath(__file__)))
+    python inference.py --ckpt runs/cifar10/latest.pt                  # DDIM, 100 steps
+    python inference.py --ckpt runs/cifar10/latest.pt --sampler ddpm   # all 1000 steps
+"""
+import argparse
+import os
 
 import torch
-from timm.utils import ModelEmaV3
 
-import src.config
-from src.network import UNET
-from src.modules import DDPM_Scheduler, display_reverse
+from src.diffusion import Diffusion
+from src.utils import load_ema_model, save_grid, setup_distributed
 
-def inference(checkpoint_path: str, num_samples: int = 5):
-    print(f"[*] Loading checkpoint: {checkpoint_path} to {src.config.DEVICE}")
-    checkpoint = torch.load(checkpoint_path, map_location=src.config.DEVICE)
-    
-    model = UNET().to(src.config.DEVICE)
-    model.load_state_dict(checkpoint['weights'])
-    
-    # Khôi phục EMA (Mô hình EMA cho chất lượng ảnh mượt mà hơn)
-    ema = ModelEmaV3(model, decay=src.config.EMA_DECAY)
-    ema.load_state_dict(checkpoint['ema'])
-    eval_model = ema.module.eval()
-    s = sum([p.numel() for p in model.parameters()])
-    print(f"[*] Number of parameters: {s}")
 
-    scheduler = DDPM_Scheduler(
-        num_time_steps=src.config.NUM_TIME_STEPS,
-        schedule_type=src.config.BETA_SCHEDULE,
-        beta_start=src.config.BETA_START,
-        beta_end=src.config.BETA_END
-    ).to(src.config.DEVICE)
-    times = [0, 15, 50, 100, 200, 300, 400, 550, 700, 999]
-    
-    with torch.no_grad():
-        z = torch.randn(num_samples, src.config.INPUT_CHANNELS, 32, 32, device=src.config.DEVICE)
-        images = []
-        
-        # Khử nhiễu tuần tự từ NUM_TIME_STEPS - 1 về 0
-        for t in reversed(range(0, src.config.NUM_TIME_STEPS)):
-            t_tensor = torch.full((num_samples,), t, dtype=torch.long, device=src.config.DEVICE)
-            
-            alpha_t = scheduler.alpha[t_tensor].view(-1, 1, 1, 1)
-            alpha_bar_t = scheduler.alpha_bar[t_tensor].view(-1, 1, 1, 1)
-            beta_t = scheduler.beta[t_tensor].view(-1, 1, 1, 1)
-            
-            # Công thức tính toán bước Reverse bằng biến đã được vectorize
-            temp = beta_t / (torch.sqrt(1 - alpha_bar_t) * torch.sqrt(alpha_t))
-            z = (1 / torch.sqrt(alpha_t)) * z - (temp * eval_model(z, t_tensor))
-            
-            if t in times:
-                images.append(z.clone())
-            
-            # Không cộng thêm nhiễu ở bước cuối cùng (t = 0)
-            if t > 0:
-                e = torch.randn(num_samples, src.config.INPUT_CHANNELS, 32, 32, device=src.config.DEVICE)
-                z = z + (e * torch.sqrt(beta_t))
-        
-        print("[*] Inference complete. Saving sequences...")
-        for s in range(num_samples):
-            sample_images = [img[s:s+1] for img in images]
-            save_img_path = os.path.join(src.config.REPORT_DIR, f'generated_sequence_{s+1}.png')
-            display_reverse(sample_images, save_path=save_img_path)
+def main():
+    p = argparse.ArgumentParser()
+    p.add_argument('--ckpt', required=True)
+    p.add_argument('--out', default='report')
+    p.add_argument('--num', type=int, default=64)
+    p.add_argument('--sampler', default='ddim', choices=['ddim', 'ddpm'])
+    p.add_argument('--steps', type=int, default=100, help='DDIM steps')
+    p.add_argument('--eta', type=float, default=0.0)
+    p.add_argument('--spacing', default='uniform', choices=['uniform', 'quad'])
+    p.add_argument('--seed', type=int, default=0)
+    args = p.parse_args()
+
+    _, _, device = setup_distributed()
+    model, cfg, step = load_ema_model(args.ckpt, device)
+    os.makedirs(args.out, exist_ok=True)
+    print(f'[*] {cfg.name} at step {step} on {device}')
+
+    images, frames = Diffusion(cfg, device).sample(
+        model, (args.num, cfg.channels, cfg.image_size, cfg.image_size),
+        sampler=args.sampler, steps=args.steps, eta=args.eta, spacing=args.spacing,
+        generator=torch.Generator().manual_seed(args.seed), keep=10)
+
+    tag = f'{cfg.name}_{step}_{args.sampler}'
+    save_grid(images, os.path.join(args.out, f'grid_{tag}.png'))
+    rows = min(8, args.num)
+    sequence = torch.stack(frames, dim=1)[:rows].flatten(0, 1)   # one row per sample
+    save_grid(sequence, os.path.join(args.out, f'sequence_{tag}.png'), nrow=len(frames))
+    print(f'[*] saved grid_{tag}.png and sequence_{tag}.png to {args.out}')
+
 
 if __name__ == '__main__':
-    # Chạy inference với file checkpoint mong muốn (thường là best_ddpm.pt hoặc latest_ddpm.pt)
-    ckpt_path = os.path.join(src.config.CHECKPOINT_DIR, 'best_ddpm.pt')
-    if not os.path.exists(ckpt_path):
-        ckpt_path = os.path.join(src.config.CHECKPOINT_DIR, 'latest_ddpm.pt')
-        
-    if os.path.exists(ckpt_path):
-        inference(ckpt_path)
-    else:
-        print(f"[!] Checkpoint {ckpt_path} not found. Please train the model first.")
+    main()

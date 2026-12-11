@@ -1,202 +1,211 @@
-import sys
+"""Train one run.
+
+    torchrun --standalone --nproc_per_node=2 train.py --run cifar10 --max-hours 11
+
+Stops at total_steps or after --max-hours, whichever comes first, and can be resumed.
+"""
+import argparse
+import copy
+import csv
+import glob
 import os
-os.environ["KMP_DUPLICATE_LIB_OK"] = "TRUE"
-# Đưa thư mục chứa train.py vào sys.path để import được gói src từ bất kỳ thư mục làm việc nào
-sys.path.append(os.path.dirname(os.path.abspath(__file__)))
+import shutil
+import time
 
 import torch
-import torch.nn as nn
-import torch.nn.functional as F
-import torch.optim as optim
-from torch.utils.data import DataLoader
-from torchvision import datasets, transforms
-from timm.utils import ModelEmaV3
-from tqdm import tqdm
-import random
-import numpy as np
-from torch.amp import autocast, GradScaler
-import matplotlib.pyplot as plt
+import torch.distributed as dist
+from torch.nn.parallel import DistributedDataParallel as DDP
 
-import src.config
-from src.network import UNET
-from src.modules import DDPM_Scheduler
+from src.config import PRESETS, get_config
+from src.data import ArrayData
+from src.diffusion import Diffusion
+from src.network import UNet
+from src.utils import (cleanup_distributed, find_checkpoint, save_atomic, save_grid,
+                       setup_distributed, update_ema)
 
-def set_seed(seed: int = 42):
+# fields that may differ between a checkpoint and the session that resumes it
+RESUMABLE_CHANGES = {'total_steps'}
+
+
+def copy_history(src_dir, run_dir):
+    """Carry logs, sample grids and EMA snapshots over from the previous session's output."""
+    if src_dir == os.path.abspath(run_dir):
+        return
+    for pattern in ('log.csv', 'ema_*.pt', os.path.join('samples', '*.png')):
+        for path in glob.glob(os.path.join(src_dir, pattern)):
+            target = os.path.join(run_dir, os.path.relpath(path, src_dir))
+            if not os.path.exists(target):
+                shutil.copyfile(path, target)
+
+
+def parse_args():
+    p = argparse.ArgumentParser()
+    p.add_argument('--run', required=True, choices=list(PRESETS))
+    p.add_argument('--out', default='runs', help='output folder')
+    p.add_argument('--cache-dir')
+    p.add_argument('--resume', default='auto', help="'auto', 'none' or a path to latest.pt")
+    p.add_argument('--require-resume', action='store_true', help='fail if no checkpoint is found')
+    p.add_argument('--max-hours', type=float, default=11.0)
+    p.add_argument('--total-steps', type=int)
+    p.add_argument('--batch-size', type=int)
+    p.add_argument('--base-ch', type=int)
+    p.add_argument('--log-every', type=int, default=200)
+    p.add_argument('--sample-every', type=int, default=5000)
+    p.add_argument('--save-minutes', type=float, default=30)
+    p.add_argument('--milestone-every', type=int, default=25000, help='keep an EMA-only snapshot')
+    return p.parse_args()
+
+
+def main():
+    args = parse_args()
+    cfg = get_config(args.run, total_steps=args.total_steps, batch_size=args.batch_size,
+                     base_ch=args.base_ch)
+    rank, world, device = setup_distributed()
+    main_proc = rank == 0
+    run_dir = os.path.join(args.out, cfg.name)
+    if main_proc:
+        os.makedirs(os.path.join(run_dir, 'samples'), exist_ok=True)
+
+    def log(msg):
+        if main_proc:
+            print(msg, flush=True)
+
+    # ---- model, optimiser, resume ----
+    torch.manual_seed(cfg.seed)                       # same initial weights on every rank
+    model = UNet(cfg).to(device)
+    ema = copy.deepcopy(model).eval().requires_grad_(False)
+    optimizer = torch.optim.Adam(model.parameters(), lr=cfg.lr, fused=device.type == 'cuda')
+    scaler = torch.amp.GradScaler('cuda', enabled=device.type == 'cuda')
+
+    start_step = 0
+    resume = None
+    if args.resume == 'auto':
+        resume = find_checkpoint(cfg.name, args.out)
+    elif args.resume != 'none':
+        resume = args.resume
+    if resume:
+        ckpt = torch.load(resume, map_location='cpu')
+        current = cfg.to_dict()
+        changed = {k: (v, current.get(k)) for k, v in ckpt['config'].items()
+                   if k not in RESUMABLE_CHANGES and current.get(k) != v}
+        if changed:
+            raise ValueError(f'checkpoint config differs from this run (old, new): {changed}')
+        model.load_state_dict(ckpt['model'])
+        ema.load_state_dict(ckpt['ema'])
+        for group in ckpt['optimizer']['param_groups']:
+            group['fused'] = device.type == 'cuda'    # allows moving between Kaggle and a Mac
+        optimizer.load_state_dict(ckpt['optimizer'])
+        if ckpt['scaler']:
+            scaler.load_state_dict(ckpt['scaler'])
+        start_step = ckpt['step']
+        log(f'[*] resumed {resume} at step {start_step}')
+        if main_proc:
+            copy_history(os.path.dirname(os.path.abspath(resume)), run_dir)
+        del ckpt
+    elif args.require_resume:
+        raise FileNotFoundError(f"no checkpoint for '{cfg.name}'. Attach the previous notebook's output.")
+    else:
+        log('[*] starting from scratch')
+
+    net = DDP(model, device_ids=[device.index] if device.type == 'cuda' else None) if world > 1 else model
+    diffusion = Diffusion(cfg, device)
+    assert cfg.batch_size % world == 0, 'batch_size must be divisible by the number of GPUs'
+    # seeds depend on rank and start step, so GPUs and sessions never repeat each other's batches
+    seed = cfg.seed + 1000 * start_step + rank
     torch.manual_seed(seed)
-    torch.cuda.manual_seed_all(seed)
-    torch.backends.cudnn.deterministic = True
-    torch.backends.cudnn.benchmark = False
-    np.random.seed(seed)
-    random.seed(seed)
+    data = ArrayData(cfg, cfg.batch_size // world, device, seed, args.cache_dir)
+    n_params = sum(p.numel() for p in model.parameters())
+    log(f'[*] {cfg.name}: {n_params / 1e6:.1f}M params | {len(data)} images | '
+        f'{world} x {device.type} | batch {cfg.batch_size} | target {cfg.total_steps} steps')
 
-def train(resume_checkpoint=src.config.CHECKPOINT):
-    set_seed(src.config.SEED)
-    
-    # Chuẩn hóa về [-1, 1]
-    if src.config.DATASET == 'MNIST':
-        transform = transforms.Compose([
-            transforms.ToTensor(),
-            transforms.Normalize((0.5,), (0.5,))
-        ])
-        train_dataset = datasets.MNIST(root=src.config.DATA_DIR, train=True, download=True, transform=transform)
-    elif src.config.DATASET == 'CIFAR10':
-        transform = transforms.Compose([
-            transforms.RandomHorizontalFlip(),
-            transforms.RandomCrop(32, padding=4, padding_mode='reflect'),
-            transforms.ColorJitter(brightness=0.05, contrast=0.05, saturation=0.05),
-            transforms.ToTensor(),
-            transforms.Normalize((0.5, 0.5, 0.5), (0.5, 0.5, 0.5))
-        ])
-        train_dataset = datasets.CIFAR10(root=src.config.DATA_DIR, train=True, download=True, transform=transform)
-    else:
-        raise ValueError(f"Unknown dataset: {src.config.DATASET}")
+    def save(step, milestone=False):
+        if not main_proc:
+            return
+        save_atomic({'step': step, 'config': cfg.to_dict(), 'model': model.state_dict(),
+                     'ema': ema.state_dict(), 'optimizer': optimizer.state_dict(),
+                     'scaler': scaler.state_dict()}, os.path.join(run_dir, 'latest.pt'))
+        if milestone:
+            save_atomic({'step': step, 'config': cfg.to_dict(), 'ema': ema.state_dict()},
+                        os.path.join(run_dir, f'ema_{step:07d}.pt'))
 
-    train_loader = DataLoader(train_dataset, batch_size=src.config.BATCH_SIZE, shuffle=True, 
-                              drop_last=True, num_workers=src.config.NUM_WORKERS, pin_memory=True,
-                              persistent_workers=(src.config.NUM_WORKERS > 0))
+    def sample(step):
+        if not main_proc:
+            return
+        generator = torch.Generator().manual_seed(0)  # same noise each time: comparable grids
+        shape = (64, cfg.channels, cfg.image_size, cfg.image_size)
+        images = diffusion.sample(ema, shape, steps=50, generator=generator)
+        save_grid(images, os.path.join(run_dir, 'samples', f'step_{step:07d}.png'))
 
-    scheduler = DDPM_Scheduler(
-        num_time_steps=src.config.NUM_TIME_STEPS,
-        schedule_type=src.config.BETA_SCHEDULE,
-        beta_start=src.config.BETA_START,
-        beta_end=src.config.BETA_END
-    ).to(src.config.DEVICE)
-    model = UNET()
-    
-    # --- GIAI ĐOẠN 3: TỰ ĐỘNG ĐA GPU (Multi-GPU Allocation) ---
-    if src.config.NUM_GPUS > 1:
-        print(f"[*] Detected {src.config.NUM_GPUS} GPUs. Wrapping model with DataParallel.")
-        model = nn.DataParallel(model)
-    else:
-        print(f"[*] Using {src.config.DEVICE}.")
-        
-    model = model.to(src.config.DEVICE)
-    optimizer = optim.Adam(model.parameters(), lr=src.config.LR)
-    
-    # Khởi tạo EMA trên base model để tránh lưu checkpoint có tiền tố 'module.' trên Multi-GPU
-    base_model = model.module if isinstance(model, nn.DataParallel) else model
-    ema = ModelEmaV3(base_model, decay=src.config.EMA_DECAY)
-    
-    # Cấu hình AMP và best loss (chỉ kích hoạt scaler thực sự khi dùng CUDA)
-    scaler = GradScaler(device=src.config.DEVICE.type, enabled=(src.config.DEVICE.type == 'cuda'))
-    best_loss = float('inf')
-    train_losses = []
-    
-    if resume_checkpoint == 'latest':
-        latest_path = os.path.join(src.config.CHECKPOINT_DIR, 'latest_ddpm.pt')
-        if os.path.exists(latest_path):
-            resume_checkpoint = latest_path
-        else:
-            resume_checkpoint = None
+    log_path = os.path.join(run_dir, 'log.csv')
+    if main_proc and not os.path.exists(log_path):
+        with open(log_path, 'w', newline='') as f:
+            csv.writer(f).writerow(['step', 'loss', 'steps_per_sec'])
 
-    start_epoch = 0
-    if resume_checkpoint is not None and os.path.exists(resume_checkpoint):
-        checkpoint = torch.load(resume_checkpoint, map_location=src.config.DEVICE)
-        # Xử lý an toàn tiền tố 'module.' nếu load checkpoint từ Multi-GPU sang Single-GPU
-        if isinstance(model, nn.DataParallel):
-            model.module.load_state_dict(checkpoint['weights'])
-        else:
-            model.load_state_dict(checkpoint['weights'])
-        ema.load_state_dict(checkpoint['ema'])
-        optimizer.load_state_dict(checkpoint['optimizer'])
-        if 'scaler' in checkpoint:
-            scaler.load_state_dict(checkpoint['scaler'])
-        best_loss = checkpoint.get('best_loss', float('inf'))
-        train_losses = checkpoint.get('train_losses', [])
-        start_epoch = checkpoint.get('epoch', 0)
-        print(f"[*] Resumed from epoch {start_epoch} (Best Loss: {best_loss:.5f})")
+    # ---- loop ----
+    start = last_log = last_save = time.time()
+    last_log_step = step = start_step
+    loss_sum = torch.zeros((), device=device)
+    stop = torch.zeros((), device=device)
+    model.train()
 
-    criterion = nn.MSELoss(reduction='mean')
+    while step < cfg.total_steps:
+        lr = cfg.lr * min(1.0, (step + 1) / cfg.warmup_steps)
+        for group in optimizer.param_groups:
+            group['lr'] = lr
 
-    for i in range(start_epoch, src.config.NUM_EPOCHS):
-        model.train()
-        total_loss = 0
-        pbar = tqdm(train_loader, desc=f"Epoch {i+1}/{src.config.NUM_EPOCHS}", mininterval=1000)
-        
-        for bidx, (x, _) in enumerate(pbar):
-            # Cấp phát thiết bị động
-            x = x.to(src.config.DEVICE, non_blocking=True)
-            if x.shape[-2:] != (32, 32):
-                x = F.pad(x, (2, 2, 2, 2))
-            
-            # Sử dụng x.size(0) thay cho config.BATCH_SIZE để an toàn nếu chạy batch cuối hoặc chia batch trên Multi-GPU
-            curr_batch_size = x.size(0)
-            t = torch.randint(0, src.config.NUM_TIME_STEPS, (curr_batch_size,), device=src.config.DEVICE)
-            e = torch.randn_like(x) # Phân phối chuẩn
-            
-            # Lấy alpha_bar (tích lũy)
-            a_bar = scheduler.alpha_bar[t].view(curr_batch_size, 1, 1, 1)
-            x_noisy = (torch.sqrt(a_bar) * x) + (torch.sqrt(1 - a_bar) * e)
-            
-            optimizer.zero_grad()
-            
-            # Autocast phục vụ mixed precision (chỉ bật khi dùng CUDA)
-            device_type = src.config.DEVICE.type
-            enabled = (device_type == 'cuda')
-            with autocast(device_type=device_type, enabled=enabled):
-                output = model(x_noisy, t)
-                loss = criterion(output, e)
-            
-            total_loss += loss.item()
-            
-            # Lan truyền ngược và tối ưu hóa sử dụng GradScaler
-            scaler.scale(loss).backward()
-            scaler.step(optimizer)
-            scaler.update()
-            
-            ema.update(model)
-            
-            pbar.set_postfix({'loss': f"{loss.item():.4f}"})
+        x = data.next()
+        optimizer.zero_grad(set_to_none=True)
+        with torch.autocast(device.type, enabled=device.type == 'cuda'):
+            loss = diffusion.loss(net, x)
+        scaler.scale(loss).backward()
+        scaler.unscale_(optimizer)
+        torch.nn.utils.clip_grad_norm_(model.parameters(), cfg.grad_clip)
+        scaler.step(optimizer)
+        scaler.update()
+        step += 1
+        update_ema(ema, model, min(cfg.ema_decay, (1 + step) / (10 + step)))
+        loss_sum += loss.detach()
 
-        avg_loss = total_loss / len(train_loader)
-        print(f'Epoch {i+1} | Avg Loss: {avg_loss:.5f}')
-        train_losses.append(avg_loss)
+        if step % args.log_every == 0 or step == cfg.total_steps:
+            now = time.time()
+            n = step - last_log_step
+            speed = n / (now - last_log)
+            mean_loss = (loss_sum / n).item()
+            hours = (now - start) / 3600
+            reach = min(cfg.total_steps, step + int((args.max_hours - hours) * 3600 * speed))
+            log(f'step {step} | loss {mean_loss:.4f} | {speed:.2f} it/s ({speed * cfg.batch_size:.0f} img/s)'
+                f' | {hours:.2f}h | this session should reach ~step {reach}')
+            if main_proc:
+                with open(log_path, 'a', newline='') as f:
+                    csv.writer(f).writerow([step, f'{mean_loss:.6f}', f'{speed:.3f}'])
+            if not torch.isfinite(torch.tensor(mean_loss)):
+                raise RuntimeError(f'loss is {mean_loss} at step {step}; not overwriting the checkpoint')
+            loss_sum.zero_()
+            last_log, last_log_step = now, step
 
-        # --- Trích xuất State Dict an toàn ---
-        # Nếu model là DataParallel, ta chỉ lưu phần `module` bên trong để tương thích khi load
-        model_state = model.module.state_dict() if isinstance(model, nn.DataParallel) else model.state_dict()
-        
-        checkpoint = {
-            'epoch': i + 1,
-            'weights': model_state,
-            'optimizer': optimizer.state_dict(),
-            'ema': ema.state_dict(),
-            'scaler': scaler.state_dict(),
-            'best_loss': best_loss,
-            'train_losses': train_losses
-        }
-        
-        # 1. Luôn lưu đè vào file latest_ddpm.pt để có thể resume
-        latest_path = os.path.join(src.config.CHECKPOINT_DIR, 'latest_ddpm.pt')
-        torch.save(checkpoint, latest_path)
-        
-        # 2. Chỉ lưu best_ddpm.pt nếu loss đạt mức thấp nhất mới
-        if avg_loss < best_loss:
-            best_loss = avg_loss
-            checkpoint['best_loss'] = best_loss
-            best_path = os.path.join(src.config.CHECKPOINT_DIR, 'best_ddpm.pt')
-            torch.save(checkpoint, best_path)
-            print(f"[*] New best loss ({best_loss:.5f}). Saved to {best_path}")
-            
-        # 3. Chỉ lưu checkpoint định kỳ mỗi SAVE_EVERY epoch hoặc ở epoch cuối cùng
-        if (i + 1) % src.config.SAVE_EVERY == 0 or (i + 1) == src.config.NUM_EPOCHS:
-            epoch_path = os.path.join(src.config.CHECKPOINT_DIR, f'ddpm_epoch_{i+1}.pt')
-            torch.save(checkpoint, epoch_path)
-            print(f"[*] Saved periodic checkpoint to {epoch_path}")
+        if step % args.milestone_every == 0:
+            save(step, milestone=True)
+            last_save = time.time()
+        elif time.time() - last_save > args.save_minutes * 60:
+            save(step)
+            last_save = time.time()
 
-    # 4. Vẽ biểu đồ loss và lưu lại sau khi kết thúc huấn luyện
-    if len(train_losses) > 0:
-        plt.figure(figsize=(10, 5))
-        plt.plot(train_losses, label='Train Loss')
-        plt.xlabel('Epoch')
-        plt.ylabel('Loss')
-        plt.title('DDPM Training Loss Curve')
-        plt.legend()
-        plt.grid(True)
-        loss_plot_path = os.path.join(src.config.REPORT_DIR, 'loss_plot.png')
-        plt.savefig(loss_plot_path, bbox_inches='tight')
-        plt.close()
-        print(f"[*] Saved loss plot to {loss_plot_path}")
+        if step % args.sample_every == 0:
+            sample(step)
+
+        if step % 20 == 0:                            # all GPUs must agree on when to stop
+            stop.fill_(float(main_proc and (time.time() - start) / 3600 >= args.max_hours))
+            if world > 1:
+                dist.broadcast(stop, 0)
+            if stop.item():
+                log(f'[*] time limit reached at step {step}')
+                break
+
+    save(step, milestone=True)
+    sample(step)
+    log(f'[*] done at step {step}/{cfg.total_steps}. Output in {run_dir}')
+    cleanup_distributed()
+
 
 if __name__ == '__main__':
-    train()
+    main()

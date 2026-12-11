@@ -15,3 +15,12 @@ Thumbs.db
 report/
 checkpoints/
 data/
+
+.evn
+
+# training outputs
+runs/
+
+# secrets
+.env
+.env.*

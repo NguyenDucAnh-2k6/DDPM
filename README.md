@@ -1,36 +1,49 @@
 # DDPM from Scratch (PyTorch)
 
-A from-scratch implementation of **Denoising Diffusion Probabilistic Models** (Ho et al., 2020) for
-MNIST and CIFAR-10.
+A scaled-down reproduction of **Denoising Diffusion Probabilistic Models** (Ho et al., 2020) for
+MNIST, CIFAR-10, CelebA (64×64) and LSUN bedroom (64×64), sized for Kaggle's 2× T4.
 
-## Features
+## What follows the paper
 
-- **U-Net** with residual blocks, GroupNorm, multi-head self-attention (`scaled_dot_product_attention`)
-  and sinusoidal time embeddings — `src/network.py`, `src/modules.py`
-- Noise schedules: `linear`, `cosine` and others — `DDPM_Scheduler` in `src/modules.py`
-- Training: **automatic mixed precision** (autocast + GradScaler), **multi-GPU `DataParallel`**,
-  **EMA** weights (timm `ModelEmaV3`), resumable checkpoints, fixed seeds, loss curve export
-- Inference: reverse diffusion from pure noise with the EMA model, saving the denoising sequence
+U-Net layout (residual blocks, GroupNorm, self-attention at 16×16, time-embedding MLP), linear
+noise schedule, L_simple loss, EMA, gradient clipping, LR warmup, ancestral sampling with the
+predicted image clipped to [-1, 1].
+
+## What differs
+
+- Smaller model: 96 base channels (20M parameters) instead of 128 (36M), and 4 attention heads.
+- Far fewer training steps.
+- 64×64 instead of 256×256 for faces and bedrooms.
+- DDIM (Song et al., 2021) for fast sampling, and an optional cosine schedule.
 
 ## Structure
 
 ```
-src/config.py    dataset, hyperparameters, U-Net channels/attention layout, paths
-src/modules.py   time embeddings, ResBlock, Attention, DDPM scheduler, visualization
-src/network.py   U-Net
-train.py         training loop
-inference.py     sampling from a checkpoint
-notebook/        exploratory notebook
+src/config.py     one preset per training run
+src/network.py    U-Net            src/modules.py    its blocks
+src/diffusion.py  schedule, loss, DDPM and DDIM samplers
+src/data.py       dataset -> cached uint8 array
+src/utils.py      distributed setup, EMA, checkpoints
+prepare_data.py   build the data cache
+train.py          resumable, time-limited, multi-GPU (DDP) training
+inference.py      image grid and denoising sequence
+evaluate.py       FID / Inception Score
+notebook/kaggle_train.ipynb   Kaggle runner
 ```
 
 ## Usage
 
 ```bash
-pip install torch torchvision timm einops tqdm matplotlib
+pip install -r requirements.txt
 
-# choose DATASET = 'MNIST' or 'CIFAR10' in src/config.py
-python train.py          # checkpoints/ , report/loss_plot.png
-python inference.py      # report/generated_sequence_*.png
+python prepare_data.py --run cifar10
+torchrun --standalone --nproc_per_node=2 train.py --run cifar10 --max-hours 11
+python inference.py --ckpt runs/cifar10/latest.pt
+torchrun --standalone --nproc_per_node=2 evaluate.py --ckpt runs/cifar10/latest.pt
 ```
 
-Default settings: 1000 diffusion steps, cosine schedule, batch size 64, lr 2e-4, EMA decay 0.9999.
+On one GPU or a Mac, use `python train.py ...`. The team training plan is in
+[TRAINING.md](TRAINING.md).
+
+Checkpoints from the earlier version of this repo do not load into the new model.
+`notebook/DDPM.ipynb` is the original MNIST exploration and does not use `src/`.

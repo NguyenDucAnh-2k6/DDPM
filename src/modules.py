@@ -1,118 +1,80 @@
+"""Building blocks of the U-Net."""
+import math
+
 import torch
 import torch.nn as nn
 import torch.nn.functional as F
-from einops import rearrange
-import math
-import matplotlib.pyplot as plt
 
-class SinusoidalEmbeddings(nn.Module):
-    def __init__(self, time_steps: int, embed_dim: int):
-        super().__init__()
-        position = torch.arange(time_steps).unsqueeze(1).float()
-        div = torch.exp(torch.arange(0, embed_dim, 2).float() * (-math.log(10000.0) / embed_dim))
-        embeddings = torch.zeros(time_steps, embed_dim, requires_grad=False)
-        embeddings[:, 0::2] = torch.sin(position * div)
-        embeddings[:, 1::2] = torch.cos(position * div)
-        # Sử dụng register_buffer để PyTorch tự động quản lý thiết bị (CPU/GPU)
-        self.register_buffer('embeddings', embeddings)
 
-    def forward(self, t):
-        # Trả về tensor (Batch, embed_dim)
-        return self.embeddings[t]
+def timestep_embedding(t, dim):
+    """Sinusoidal embedding of integer timesteps. (B,) -> (B, dim)."""
+    half = dim // 2
+    freqs = torch.exp(-math.log(10000.0) * torch.arange(half, device=t.device) / half)
+    args = t.float()[:, None] * freqs[None]
+    return torch.cat([args.sin(), args.cos()], dim=1)
+
+
+def zero_(module):
+    """Zero-initialise a layer so that its residual branch starts as identity."""
+    nn.init.zeros_(module.weight)
+    nn.init.zeros_(module.bias)
+    return module
+
+
+def group_norm(ch):
+    return nn.GroupNorm(32, ch)
+
 
 class ResBlock(nn.Module):
-    def __init__(self, C: int, time_emb_dim: int, num_groups: int, dropout_prob: float):
+    def __init__(self, in_ch, out_ch, temb_dim, dropout):
         super().__init__()
-        self.block1 = nn.Sequential(
-            nn.GroupNorm(num_groups=num_groups, num_channels=C),
-            nn.SiLU(),
-            nn.Conv2d(C, C, kernel_size=3, padding=1)
-        )
-        
-        # Linear projection để ép chuẩn Time Embedding khớp với C
-        self.time_mlp = nn.Sequential(
-            nn.SiLU(),
-            nn.Linear(time_emb_dim, C)
-        )
-        
-        self.block2 = nn.Sequential(
-            nn.GroupNorm(num_groups=num_groups, num_channels=C),
-            nn.SiLU(),
-            nn.Dropout(p=dropout_prob, inplace=True),
-            nn.Conv2d(C, C, kernel_size=3, padding=1)
-        )
+        self.norm1 = group_norm(in_ch)
+        self.conv1 = nn.Conv2d(in_ch, out_ch, 3, padding=1)
+        self.temb_proj = nn.Linear(temb_dim, out_ch)
+        self.norm2 = group_norm(out_ch)
+        self.dropout = nn.Dropout(dropout)
+        self.conv2 = zero_(nn.Conv2d(out_ch, out_ch, 3, padding=1))
+        self.skip = nn.Conv2d(in_ch, out_ch, 1) if in_ch != out_ch else nn.Identity()
 
-    def forward(self, x, t_emb):
-        h = self.block1(x)
-        # Phóng chiếu và broadcast Time Embedding
-        t = self.time_mlp(t_emb)[:, :, None, None]
-        h = h + t
-        h = self.block2(h)
-        return h + x
+    def forward(self, x, temb):
+        h = self.conv1(F.silu(self.norm1(x)))
+        h = h + self.temb_proj(F.silu(temb))[:, :, None, None]
+        h = self.conv2(self.dropout(F.silu(self.norm2(h))))
+        return self.skip(x) + h
+
 
 class Attention(nn.Module):
-    def __init__(self, C: int, num_heads: int, dropout_prob: float):
+    """Self-attention over pixels: x + proj(attention(norm(x)))."""
+
+    def __init__(self, ch, num_heads):
         super().__init__()
-        self.proj1 = nn.Linear(C, C * 3)
-        self.proj2 = nn.Linear(C, C)
         self.num_heads = num_heads
-        self.dropout_prob = dropout_prob
+        self.norm = group_norm(ch)
+        self.qkv = nn.Conv2d(ch, ch * 3, 1)
+        self.proj = zero_(nn.Conv2d(ch, ch, 1))
 
     def forward(self, x):
         b, c, h, w = x.shape
-        x = rearrange(x, 'b c h w -> b (h w) c')
-        x = self.proj1(x)
-        d = c // self.num_heads
-        x = rearrange(x, 'b L (K H d) -> K b H L d', K=3, H=self.num_heads, d=d)
-        q, k, v = x[0], x[1], x[2]
-        x = F.scaled_dot_product_attention(q, k, v, is_causal=False, dropout_p=self.dropout_prob)
-        x = rearrange(x, 'b H (h w) d -> b (h w) (H d)', h=h, w=w, d=d)
-        x = self.proj2(x)
-        return rearrange(x, 'b (h w) C -> b C h w', h=h, w=w)
+        qkv = self.qkv(self.norm(x)).reshape(b, 3, self.num_heads, c // self.num_heads, h * w)
+        q, k, v = qkv.transpose(-1, -2).unbind(dim=1)      # each (b, heads, h*w, d)
+        out = F.scaled_dot_product_attention(q, k, v)
+        out = out.transpose(-1, -2).reshape(b, c, h, w)
+        return x + self.proj(out)
 
-class DDPM_Scheduler(nn.Module):
-    def __init__(self, num_time_steps: int = 1000, schedule_type: str = 'linear', beta_start: float = 1e-4, beta_end: float = 0.02):
+
+class Downsample(nn.Module):
+    def __init__(self, ch):
         super().__init__()
-        
-        if schedule_type == 'linear' or schedule_type == 'nondecreasing':
-            beta = torch.linspace(beta_start, beta_end, num_time_steps, requires_grad=False)
-        elif schedule_type == 'non-increasing':
-            beta = torch.linspace(beta_end, beta_start, num_time_steps, requires_grad=False)
-        elif schedule_type == 'cosine':
-            # Cosine schedule (Improved DDPM - Nichol & Dhariwal 2021)
-            s = 0.008
-            steps = num_time_steps + 1
-            t = torch.linspace(0, num_time_steps, steps, dtype=torch.float64)
-            alphas_cumprod = torch.cos(((t / num_time_steps) + s) / (1 + s) * math.pi / 2) ** 2
-            alphas_cumprod = alphas_cumprod / alphas_cumprod[0]
-            betas = 1.0 - (alphas_cumprod[1:] / alphas_cumprod[:-1])
-            beta = torch.clip(betas, 0, 0.999).float()
-        else:
-            raise ValueError(f"Unknown schedule type: {schedule_type}")
-            
-        alpha = 1.0 - beta
-        alpha_bar = torch.cumprod(alpha, dim=0) # Đã chuẩn hóa thành alpha_bar (tích lũy)
-        
-        self.register_buffer('beta', beta)
-        self.register_buffer('alpha', alpha)
-        self.register_buffer('alpha_bar', alpha_bar)
+        self.conv = nn.Conv2d(ch, ch, 3, stride=2, padding=1)
 
-def display_reverse(images: list, save_path: str = None):
-    fig, axes = plt.subplots(1, len(images), figsize=(len(images), 1))
-    for i, ax in enumerate(axes.flat):
-        x = images[i].squeeze(0).cpu()
-        x = rearrange(x, 'c h w -> h w c').numpy()
-        # Chuẩn hóa ngược từ [-1, 1] về [0, 1] để hiển thị
-        x = (x + 1.0) / 2.0
-        if x.shape[-1] == 1:
-            ax.imshow(x.squeeze(-1), cmap='gray')
-        else:
-            ax.imshow(x)
-        ax.axis('off')
-    
-    if save_path is not None:
-        plt.savefig(save_path, bbox_inches='tight', dpi=150)
-        print(f"[*] Saved reverse diffusion process to {save_path}")
-    else:
-        plt.show()
-    plt.close(fig)
+    def forward(self, x):
+        return self.conv(x)
+
+
+class Upsample(nn.Module):
+    def __init__(self, ch):
+        super().__init__()
+        self.conv = nn.Conv2d(ch, ch, 3, padding=1)
+
+    def forward(self, x):
+        return self.conv(F.interpolate(x, scale_factor=2.0, mode='nearest'))

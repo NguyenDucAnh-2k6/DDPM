@@ -1,52 +1,64 @@
-import torch
-import os
+"""Run presets. One preset = one training job. Override fields from the command line."""
+from dataclasses import dataclass, asdict, replace
 
-# --- Thiết lập Thiết bị (Giai đoạn 2) ---
-DEVICE = torch.device("cuda" if torch.cuda.is_available() else "cpu")
-NUM_GPUS = torch.cuda.device_count() if torch.cuda.is_available() else 0
 
-# --- Lựa chọn Bộ dữ liệu ---
-DATASET = 'CIFAR10' # Lựa chọn: 'MNIST', 'CIFAR10'
+@dataclass(frozen=True)
+class Config:
+    name: str                      # run name: checkpoints go to <out>/<name>/
+    dataset: str                   # 'mnist' | 'cifar10' | 'celeba' | 'bedroom'
+    image_size: int
+    channels: int = 3
 
-# --- Siêu tham số Huấn luyện ---
-BATCH_SIZE = 64
-NUM_TIME_STEPS = 1000
-NUM_EPOCHS = 200
-LR = 2e-4
-EMA_DECAY = 0.9999
-SEED = 42
-NUM_WORKERS = 4 # Đặt về 0 để tránh rò rỉ RAM khi chạy multiprocessing trên Kaggle/Linux và lỗi khi chạy win
-BETA_SCHEDULE = 'cosine' # Lựa chọn: 'linear', 'cosine', 'nondecreasing', 'non-increasing'
-BETA_START = 1e-4
-BETA_END = 0.02
+    # U-Net
+    base_ch: int = 96              # paper (CIFAR-10): 128
+    ch_mults: tuple = (1, 2, 2, 2)
+    num_res_blocks: int = 2
+    attn_resolutions: tuple = (16,)
+    num_heads: int = 4
+    dropout: float = 0.0
 
-# --- Cấu trúc U-Net ---
-CHANNELS = [64, 128, 256, 512, 512, 384] #từ 1 lên 64 nhờ shallow conv,tăng dần attri và sau đó giảm dần về cuối cân nhắc concat nên có số chiều như vậy . Cuối cùng là late conv để chuyển về 1
-ATTENTIONS = [False, True, False, False, False, True]
-UPSCALES = [False, False, False, True, True, True]
-NUM_GROUPS = 32
-DROPOUT_PROB = 0.1
-NUM_HEADS = 8
+    # diffusion
+    timesteps: int = 1000
+    schedule: str = 'linear'       # 'linear' (paper) | 'cosine'
+    beta_start: float = 1e-4
+    beta_end: float = 0.02
 
-if DATASET == 'MNIST':
-    INPUT_CHANNELS = 1
-    OUTPUT_CHANNELS = 1
-elif DATASET == 'CIFAR10':
-    INPUT_CHANNELS = 3
-    OUTPUT_CHANNELS = 3
-else:
-    raise ValueError(f"Unknown dataset: {DATASET}")
+    # training
+    batch_size: int = 128          # total over all GPUs
+    total_steps: int = 300_000
+    lr: float = 2e-4
+    warmup_steps: int = 5000
+    grad_clip: float = 1.0
+    ema_decay: float = 0.9999
+    hflip: bool = True
+    max_images: int = 0            # 0 = use every image
+    seed: int = 42
 
-TIME_EMB_DIM = max(CHANNELS) # Chiều lớn nhất để làm vector thời gian chuẩn
+    def to_dict(self):
+        return asdict(self)
 
-# --- Đường dẫn ---
-DATA_DIR = 'data'
-CHECKPOINT_DIR = 'checkpoints'
-REPORT_DIR = 'report'
-SAVE_EVERY = 25
-CHECKPOINT = None 
 
-# Đảm bảo thư mục lưu trữ tồn tại
-os.makedirs(DATA_DIR, exist_ok=True)
-os.makedirs(CHECKPOINT_DIR, exist_ok=True)
-os.makedirs(REPORT_DIR, exist_ok=True)
+PRESETS = {
+    'mnist': Config(name='mnist', dataset='mnist', image_size=32, channels=1,
+                    base_ch=64, hflip=False, total_steps=30_000, warmup_steps=1000),
+    'cifar10': Config(name='cifar10', dataset='cifar10', image_size=32, dropout=0.1),
+    'cifar10_cosine': Config(name='cifar10_cosine', dataset='cifar10', image_size=32, dropout=0.1,
+                             schedule='cosine'),
+    'celeba64': Config(name='celeba64', dataset='celeba', image_size=64,
+                       batch_size=64, total_steps=200_000),
+    'bedroom64': Config(name='bedroom64', dataset='bedroom', image_size=64,
+                        batch_size=64, total_steps=200_000, max_images=200_000),
+}
+
+
+def get_config(run, **overrides):
+    if run not in PRESETS:
+        raise ValueError(f"Unknown run '{run}'. Choose from {list(PRESETS)}")
+    return replace(PRESETS[run], **{k: v for k, v in overrides.items() if v is not None})
+
+
+def config_from_dict(d):
+    d = dict(d)
+    for key in ('ch_mults', 'attn_resolutions'):
+        d[key] = tuple(d[key])
+    return Config(**d)
