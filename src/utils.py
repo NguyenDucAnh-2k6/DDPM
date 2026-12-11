@@ -19,6 +19,8 @@ def setup_distributed():
     if torch.cuda.is_available():
         torch.cuda.set_device(local_rank)
         device = torch.device('cuda', local_rank)
+        torch.backends.cudnn.benchmark = True      # input shapes never change
+        torch.set_float32_matmul_precision('high')
     elif torch.backends.mps.is_available() and world == 1:
         device = torch.device('mps')
     else:

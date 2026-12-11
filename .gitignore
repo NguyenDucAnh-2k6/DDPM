@@ -24,3 +24,7 @@ runs/
 # secrets
 .env
 .env.*
+
+# generated
+build/
+results/

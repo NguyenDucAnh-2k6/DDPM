@@ -49,6 +49,8 @@ def parse_args():
     p.add_argument('--total-steps', type=int)
     p.add_argument('--batch-size', type=int)
     p.add_argument('--base-ch', type=int)
+    p.add_argument('--lr', type=float)
+    p.add_argument('--compile', action='store_true', help='torch.compile (faster after warm-up)')
     p.add_argument('--log-every', type=int, default=200)
     p.add_argument('--sample-every', type=int, default=5000)
     p.add_argument('--save-minutes', type=float, default=30)
@@ -59,7 +61,7 @@ def parse_args():
 def main():
     args = parse_args()
     cfg = get_config(args.run, total_steps=args.total_steps, batch_size=args.batch_size,
-                     base_ch=args.base_ch)
+                     base_ch=args.base_ch, lr=args.lr)
     rank, world, device = setup_distributed()
     main_proc = rank == 0
     run_dir = os.path.join(args.out, cfg.name)
@@ -75,7 +77,11 @@ def main():
     model = UNet(cfg).to(device)
     ema = copy.deepcopy(model).eval().requires_grad_(False)
     optimizer = torch.optim.Adam(model.parameters(), lr=cfg.lr, fused=device.type == 'cuda')
-    scaler = torch.amp.GradScaler('cuda', enabled=device.type == 'cuda')
+    # Ampere and newer train in BF16; T4 uses FP16, which needs a gradient scaler
+    bf16 = device.type == 'cuda' and torch.cuda.get_device_capability()[0] >= 8
+    # (on a Mac autocast is off; the dtype below is then unused)
+    amp_dtype = torch.bfloat16 if bf16 else torch.float16
+    scaler = torch.amp.GradScaler('cuda', enabled=device.type == 'cuda' and not bf16)
 
     start_step = 0
     resume = None
@@ -95,7 +101,7 @@ def main():
         for group in ckpt['optimizer']['param_groups']:
             group['fused'] = device.type == 'cuda'    # allows moving between Kaggle and a Mac
         optimizer.load_state_dict(ckpt['optimizer'])
-        if ckpt['scaler']:
+        if ckpt['scaler'] and scaler.is_enabled():
             scaler.load_state_dict(ckpt['scaler'])
         start_step = ckpt['step']
         log(f'[*] resumed {resume} at step {start_step}')
@@ -108,6 +114,8 @@ def main():
         log('[*] starting from scratch')
 
     net = DDP(model, device_ids=[device.index] if device.type == 'cuda' else None) if world > 1 else model
+    if args.compile:
+        net = torch.compile(net)                       # shares parameters with `model`
     diffusion = Diffusion(cfg, device)
     assert cfg.batch_size % world == 0, 'batch_size must be divisible by the number of GPUs'
     # seeds depend on rank and start step, so GPUs and sessions never repeat each other's batches
@@ -155,7 +163,7 @@ def main():
 
         x = data.next()
         optimizer.zero_grad(set_to_none=True)
-        with torch.autocast(device.type, enabled=device.type == 'cuda'):
+        with torch.autocast(device.type, dtype=amp_dtype, enabled=device.type == 'cuda'):
             loss = diffusion.loss(net, x)
         scaler.scale(loss).backward()
         scaler.unscale_(optimizer)

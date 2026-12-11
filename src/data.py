@@ -152,13 +152,20 @@ class ArrayData:
         assert self.array.shape[1:] == expected, f'cache shape {self.array.shape[1:]} != {expected}'
         self.batch_size, self.device, self.hflip = batch_size, device, cfg.hflip
         self.rng = np.random.default_rng(seed)
+        # small datasets live in GPU memory, so no step waits for a CPU -> GPU copy
+        self.on_device = None
+        if device.type == 'cuda' and self.array.nbytes < 4e9:
+            self.on_device = torch.from_numpy(np.array(self.array)).to(device)
 
     def __len__(self):
         return len(self.array)
 
     def next(self):
         idx = np.sort(self.rng.integers(0, len(self.array), self.batch_size))
-        x = torch.from_numpy(self.array[idx]).to(self.device, non_blocking=True)
+        if self.on_device is not None:
+            x = self.on_device[torch.from_numpy(idx).to(self.device)]
+        else:
+            x = torch.from_numpy(self.array[idx]).to(self.device, non_blocking=True)
         x = x.float() / 127.5 - 1
         if self.hflip:
             flip = torch.rand(x.shape[0], device=self.device) < 0.5
