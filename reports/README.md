@@ -33,6 +33,19 @@ Files: `log.csv`, `loss.png`, `fid_curve.png`, `samples/step_*.png` (64 images f
 `report/grid_*_{ddim,ddpm}.png` (final samples, DDIM 100 steps and the full 1000-step DDPM sampler),
 `report/sequence_*.png` (denoising sequence), `report/{final,curve,early}/metrics_*.json`.
 
+## Fashion-MNIST — `reports/fashion_mnist/`
+
+40,000 steps, batch 128, 9M-parameter U-Net (base 64), lr 2e-4, EMA 0.9999, 1× L4 on Modal (about 70 minutes of training).
+
+| Step | Samples | Sampler | FID |
+|---|---|---|---|
+| 25k | 10k | DDIM 100 | 3.45 |
+| 40k | 10k | DDIM 100 | **3.05** |
+
+Samples are clean garments (shirts, trousers, shoes, bags) on black backgrounds; see `report/grid_*`.
+As for MNIST, the Inception network was trained on photographs, so use these FID values only to compare Fashion-MNIST runs with each other.
+FID was computed against the 50k training images.
+
 ## MNIST — `reports/mnist/`
 
 30,000 steps, batch 128, 9M-parameter U-Net, 2× T4 on Kaggle (1.4 h). FID-10k 2.31 (DDIM 100).
@@ -50,3 +63,5 @@ Sample from a checkpoint (the EMA weights are inside):
 ```bash
 python inference.py --ckpt checkpoints/cifar10_linear_100k/ema_0100000.pt --sampler ddim --steps 100
 ```
+
+Figures for every run can be regenerated with `python tools/make_figures.py reports/<run> --title "..."`.

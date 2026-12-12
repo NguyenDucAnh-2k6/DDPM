@@ -1,0 +1,8 @@
+{
+  "run": "fashion_mnist",
+  "step": 25000,
+  "num_fake": 10000,
+  "num_real": 50000,
+  "ddim_steps": 100,
+  "frechet_inception_distance": 3.448249442246208
+}
