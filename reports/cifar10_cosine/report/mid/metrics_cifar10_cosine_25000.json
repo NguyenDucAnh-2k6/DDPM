@@ -1,0 +1,10 @@
+{
+  "run": "cifar10_cosine",
+  "step": 25000,
+  "num_fake": 10000,
+  "num_real": 50000,
+  "ddim_steps": 100,
+  "inception_score_mean": 8.170075711643017,
+  "inception_score_std": 0.16881713006092358,
+  "frechet_inception_distance": 20.586139787872582
+}

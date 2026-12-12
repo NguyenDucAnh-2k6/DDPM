@@ -33,6 +33,31 @@ Files: `log.csv`, `loss.png`, `fid_curve.png`, `samples/step_*.png` (64 images f
 `report/grid_*_{ddim,ddpm}.png` (final samples, DDIM 100 steps and the full 1000-step DDPM sampler),
 `report/sequence_*.png` (denoising sequence), `report/{final,curve,early}/metrics_*.json`.
 
+## CIFAR-10: linear vs cosine noise schedule — `reports/cifar10_cosine/`
+
+Same model, data, optimiser and training budget (100,000 steps, batch 256); only the noise schedule differs
+(`linear` from the paper, `cosine` from Nichol & Dhariwal 2021). One run of each, one seed.
+The cosine run was trained on a second Modal account, 1× L40S.
+
+| Step | Samples | Linear FID | Cosine FID | Linear IS | Cosine IS |
+|---|---|---|---|---|---|
+| 25k | 10k | **15.06** | 20.59 | 7.73 | 8.18 |
+| 50k | 10k | **11.34** | 12.47 | 8.10 | 8.63 |
+| 75k | 10k | 10.47 | 10.48 | 8.25 | 8.85 |
+| 100k | 10k | 10.24 | **9.32** | 8.37 | 8.76 |
+| **100k** | **50k** | 8.35 | **7.33** | 8.42 | **8.93** |
+
+All with the EMA weights and DDIM 100 steps, against the 50k training images.
+
+![FID against step](cifar10_compare.png)
+
+Reading it:
+- Cosine learns more slowly at first (37% worse FID at 25k, 10% at 50k), catches up at 75k, and ends ahead (7.33 against 8.35 with 50k samples).
+- Its curve is still falling at 100k while the linear one has flattened, so the gap could widen with longer training. We did not test that.
+- With a single run per schedule, a difference of about 1 FID point is suggestive, not conclusive.
+- The training losses of the two schedules (0.029 and 0.053) are not comparable: the loss depends on the schedule.
+- `report/mid/` holds extra 10k-sample measurements taken during the cosine run (they repeat the 25k and 50k values).
+
 ## Fashion-MNIST — `reports/fashion_mnist/`
 
 40,000 steps, batch 128, 9M-parameter U-Net (base 64), lr 2e-4, EMA 0.9999, 1× L4 on Modal (about 70 minutes of training).
@@ -65,3 +90,5 @@ python inference.py --ckpt checkpoints/cifar10_linear_100k/ema_0100000.pt --samp
 ```
 
 Figures for every run can be regenerated with `python tools/make_figures.py reports/<run> --title "..."`.
+
+To compare runs on one plot: `python tools/compare_runs.py out.png reports/runA:label reports/runB:label`.
