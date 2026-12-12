@@ -84,3 +84,22 @@ caffeinate -i python train.py --run mnist --max-hours 8
 
 Measured on an M5 (32 GB), short benchmark: CIFAR-10 model ~97 images/s, CelebA-64 model ~28
 images/s in full precision (what `train.py` uses on a Mac). Sustained speed may be lower.
+
+## Pausing and resuming the Modal CIFAR-10 run
+
+Run `cifar10` (paper-size 35.7M model, batch 256, one L40S) was **stopped on 2026-12-12 at step 61,646**
+(training time used: about 2.7 of 7.5 hours). Checkpoints are on the Modal volume `ddpm-runs`
+(`cifar10/latest.pt`, `cifar10/ema_0025000.pt`, `cifar10/ema_0050000.pt`).
+
+Intermediate FID (10k samples, DDIM 50 steps, against the 50k training images):
+step 25k: 15.60, step 50k: 12.46.
+
+Resume with the remaining budget (a fresh time limit starts from the moment you launch):
+
+```bash
+DDPM_GPU=L40S modal run --detach modal_train.py --resume --hours 4.8
+modal app logs ddpm                         # progress and GPU utilisation
+modal run --detach modal_train.py::eval_snapshots --steps 100000   # FID of a snapshot
+```
+
+A checkpoint is written every 30 minutes and every 25k steps, so a stop loses at most 30 minutes.
