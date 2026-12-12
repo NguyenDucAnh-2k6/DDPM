@@ -12,14 +12,14 @@ __pycache__/
 Thumbs.db
 
 # Project folders
-report/
-checkpoints/
-data/
+/report/
+/checkpoints/
+/data/
 
 .evn
 
 # training outputs
-runs/
+/runs/
 
 # secrets
 .env

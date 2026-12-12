@@ -1,0 +1,265 @@
+[{"stream_name":"stderr","time":6.704456869,"data":"0.00s - Debugger warning: It seems that frozen modules are being used, which may\n"}
+,{"stream_name":"stderr","time":6.704501136,"data":"0.00s - make the debugger miss breakpoints. Please pass -Xfrozen_modules=off\n"}
+,{"stream_name":"stderr","time":6.704505181,"data":"0.00s - to python to disable frozen modules.\n"}
+,{"stream_name":"stderr","time":6.70450771,"data":"0.00s - Note: Debugging will proceed. Set PYDEVD_DISABLE_FILE_VALIDATION=1 to disable this validation.\n"}
+,{"stream_name":"stderr","time":7.279254351,"data":"0.00s - Debugger warning: It seems that frozen modules are being used, which may\n"}
+,{"stream_name":"stderr","time":7.279289478,"data":"0.00s - make the debugger miss breakpoints. Please pass -Xfrozen_modules=off\n"}
+,{"stream_name":"stderr","time":7.27929301,"data":"0.00s - to python to disable frozen modules.\n"}
+,{"stream_name":"stderr","time":7.279295435,"data":"0.00s - Note: Debugging will proceed. Set PYDEVD_DISABLE_FILE_VALIDATION=1 to disable this validation.\n"}
+,{"stream_name":"stdout","time":8.310139439,"data":"$ git clone --depth 1 -b main https://github.com/longduyngn/DDPM.git /kaggle/temp/DDPM\n"}
+,{"stream_name":"stdout","time":8.330041878,"data":"Cloning into '/kaggle/temp/DDPM'...\n"}
+,{"stream_name":"stdout","time":10.657567067,"data":"$ git log -1 --oneline\n"}
+,{"stream_name":"stdout","time":10.662786122,"data":"afbd56a Add Modal multi-GPU job and Kaggle kernel builder\n"}
+,{"stream_name":"stdout","time":10.663578144,"data":"$ nvidia-smi -L\n"}
+,{"stream_name":"stdout","time":10.695792518,"data":"GPU 0: Tesla T4 (UUID: GPU-37f8ef94-d976-a3e1-a8d8-f89c8d54aa2f)\n"}
+,{"stream_name":"stdout","time":10.697522585,"data":"GPU 1: Tesla T4 (UUID: GPU-340937d9-71ed-3859-a816-f664d5e006b7)\n"}
+,{"stream_name":"stdout","time":15.49636684,"data":"$ /usr/bin/python3 prepare_data.py --run mnist\n"}
+,{"stream_name":"stdout","time":22.740635735,"data":"\n"}
+,{"stream_name":"stdout","time":22.85493263,"data":"  0%|          | 0.00/9.91M [00:00\u003c?, ?B/s]\n"}
+,{"stream_name":"stdout","time":22.972168684,"data":"  3%|▎         | 328k/9.91M [00:00\u003c00:03, 2.88MB/s]\n"}
+,{"stream_name":"stdout","time":23.007546858,"data":" 48%|████▊     | 4.72M/9.91M [00:00\u003c00:00, 23.5MB/s]\n"}
+,{"stream_name":"stdout","time":23.008293265,"data":"100%|██████████| 9.91M/9.91M [00:00\u003c00:00, 37.2MB/s]\n"}
+,{"stream_name":"stdout","time":23.503841073,"data":"\n"}
+,{"stream_name":"stdout","time":23.532269972,"data":"  0%|          | 0.00/28.9k [00:00\u003c?, ?B/s]\n"}
+,{"stream_name":"stdout","time":23.533008915,"data":"100%|██████████| 28.9k/28.9k [00:00\u003c00:00, 1.01MB/s]\n"}
+,{"stream_name":"stdout","time":23.765981174,"data":"\n"}
+,{"stream_name":"stdout","time":23.881013226,"data":"  0%|          | 0.00/1.65M [00:00\u003c?, ?B/s]\n"}
+,{"stream_name":"stdout","time":23.968110012,"data":" 18%|█▊        | 295k/1.65M [00:00\u003c00:00, 2.56MB/s]\n"}
+,{"stream_name":"stdout","time":23.969054346,"data":"100%|██████████| 1.65M/1.65M [00:00\u003c00:00, 8.17MB/s]\n"}
+,{"stream_name":"stdout","time":24.246885568,"data":"\n"}
+,{"stream_name":"stdout","time":24.247830585,"data":"  0%|          | 0.00/4.54k [00:00\u003c?, ?B/s]\n"}
+,{"stream_name":"stdout","time":24.24862786,"data":"100%|██████████| 4.54k/4.54k [00:00\u003c00:00, 14.7MB/s]\n"}
+,{"stream_name":"stdout","time":24.420196649,"data":"[data] wrote /kaggle/temp/ddpm_cache/mnist_32.npy\n"}
+,{"stream_name":"stdout","time":26.654882075,"data":"$ /usr/bin/python3 -m pip install -q torch-fidelity\n"}
+,{"stream_name":"stdout","time":29.586793712,"data":"$ torchrun --standalone --nproc_per_node=2 train.py --run mnist --out /kaggle/working/runs --max-hours 3.0 \n"}
+,{"stream_name":"stdout","time":31.408659057,"data":"W1211 23:55:47.458000 80 torch/distributed/run.py:851] \n"}
+,{"stream_name":"stdout","time":31.409418772,"data":"W1211 23:55:47.458000 80 torch/distributed/run.py:851] *****************************************\n"}
+,{"stream_name":"stdout","time":31.410248991,"data":"W1211 23:55:47.458000 80 torch/distributed/run.py:851] Setting OMP_NUM_THREADS environment variable for each process to be 1 in default, to avoid your system being overloaded, please further tune the variable for optimal performance in your application as needed. \n"}
+,{"stream_name":"stdout","time":31.410949576,"data":"W1211 23:55:47.458000 80 torch/distributed/run.py:851] *****************************************\n"}
+,{"stream_name":"stdout","time":35.26615111,"data":"[*] starting from scratch\n"}
+,{"stream_name":"stdout","time":35.964687516,"data":"[*] mnist: 8.9M params | 60000 images | 2 x cuda | batch 128 | target 30000 steps\n"}
+,{"stream_name":"stdout","time":74.541396216,"data":"step 200 | loss 0.7434 | 5.19 it/s (664 img/s) | 0.01h | this session should reach ~step 30000\n"}
+,{"stream_name":"stdout","time":104.593323914,"data":"step 400 | loss 0.0664 | 6.66 it/s (852 img/s) | 0.02h | this session should reach ~step 30000\n"}
+,{"stream_name":"stdout","time":135.598778132,"data":"step 600 | loss 0.0233 | 6.45 it/s (826 img/s) | 0.03h | this session should reach ~step 30000\n"}
+,{"stream_name":"stdout","time":168.405648342,"data":"step 800 | loss 0.0216 | 6.10 it/s (781 img/s) | 0.04h | this session should reach ~step 30000\n"}
+,{"stream_name":"stdout","time":201.294871359,"data":"step 1000 | loss 0.0207 | 6.08 it/s (778 img/s) | 0.05h | this session should reach ~step 30000\n"}
+,{"stream_name":"stdout","time":233.606540776,"data":"step 1200 | loss 0.0197 | 6.19 it/s (792 img/s) | 0.05h | this session should reach ~step 30000\n"}
+,{"stream_name":"stdout","time":266.377745904,"data":"step 1400 | loss 0.0194 | 6.10 it/s (781 img/s) | 0.06h | this session should reach ~step 30000\n"}
+,{"stream_name":"stdout","time":298.82624593,"data":"step 1600 | loss 0.0185 | 6.16 it/s (789 img/s) | 0.07h | this session should reach ~step 30000\n"}
+,{"stream_name":"stdout","time":331.295127141,"data":"step 1800 | loss 0.0188 | 6.16 it/s (789 img/s) | 0.08h | this session should reach ~step 30000\n"}
+,{"stream_name":"stdout","time":363.858966419,"data":"step 2000 | loss 0.0188 | 6.14 it/s (786 img/s) | 0.09h | this session should reach ~step 30000\n"}
+,{"stream_name":"stdout","time":396.516620999,"data":"step 2200 | loss 0.0181 | 6.12 it/s (784 img/s) | 0.10h | this session should reach ~step 30000\n"}
+,{"stream_name":"stdout","time":429.084411041,"data":"step 2400 | loss 0.0182 | 6.14 it/s (786 img/s) | 0.11h | this session should reach ~step 30000\n"}
+,{"stream_name":"stdout","time":461.592710779,"data":"step 2600 | loss 0.0182 | 6.15 it/s (788 img/s) | 0.12h | this session should reach ~step 30000\n"}
+,{"stream_name":"stdout","time":494.090508256,"data":"step 2800 | loss 0.0179 | 6.15 it/s (788 img/s) | 0.13h | this session should reach ~step 30000\n"}
+,{"stream_name":"stdout","time":526.62371215,"data":"step 3000 | loss 0.0179 | 6.15 it/s (787 img/s) | 0.14h | this session should reach ~step 30000\n"}
+,{"stream_name":"stdout","time":559.257568335,"data":"step 3200 | loss 0.0178 | 6.16 it/s (788 img/s) | 0.15h | this session should reach ~step 30000\n"}
+,{"stream_name":"stdout","time":591.614353532,"data":"step 3400 | loss 0.0179 | 6.15 it/s (788 img/s) | 0.15h | this session should reach ~step 30000\n"}
+,{"stream_name":"stdout","time":624.10158695,"data":"step 3600 | loss 0.0174 | 6.16 it/s (788 img/s) | 0.16h | this session should reach ~step 30000\n"}
+,{"stream_name":"stdout","time":656.615706923,"data":"step 3800 | loss 0.0175 | 6.15 it/s (787 img/s) | 0.17h | this session should reach ~step 30000\n"}
+,{"stream_name":"stdout","time":689.086360225,"data":"step 4000 | loss 0.0171 | 6.16 it/s (788 img/s) | 0.18h | this session should reach ~step 30000\n"}
+,{"stream_name":"stdout","time":721.58707376,"data":"step 4200 | loss 0.0176 | 6.15 it/s (788 img/s) | 0.19h | this session should reach ~step 30000\n"}
+,{"stream_name":"stdout","time":754.057751941,"data":"step 4400 | loss 0.0176 | 6.16 it/s (788 img/s) | 0.20h | this session should reach ~step 30000\n"}
+,{"stream_name":"stdout","time":786.552748688,"data":"step 4600 | loss 0.0168 | 6.15 it/s (788 img/s) | 0.21h | this session should reach ~step 30000\n"}
+,{"stream_name":"stdout","time":819.021727886,"data":"step 4800 | loss 0.0175 | 6.16 it/s (788 img/s) | 0.22h | this session should reach ~step 30000\n"}
+,{"stream_name":"stdout","time":851.526957532,"data":"step 5000 | loss 0.0173 | 6.15 it/s (788 img/s) | 0.23h | this session should reach ~step 30000\n"}
+,{"stream_name":"stdout","time":887.15140367,"data":"step 5200 | loss 0.0172 | 5.61 it/s (719 img/s) | 0.24h | this session should reach ~step 30000\n"}
+,{"stream_name":"stdout","time":919.808240551,"data":"step 5400 | loss 0.0171 | 6.12 it/s (784 img/s) | 0.25h | this session should reach ~step 30000\n"}
+,{"stream_name":"stdout","time":952.325787026,"data":"step 5600 | loss 0.0169 | 6.15 it/s (787 img/s) | 0.25h | this session should reach ~step 30000\n"}
+,{"stream_name":"stdout","time":984.841699262,"data":"step 5800 | loss 0.0170 | 6.15 it/s (787 img/s) | 0.26h | this session should reach ~step 30000\n"}
+,{"stream_name":"stdout","time":1017.324106243,"data":"step 6000 | loss 0.0168 | 6.16 it/s (788 img/s) | 0.27h | this session should reach ~step 30000\n"}
+,{"stream_name":"stdout","time":1049.823445291,"data":"step 6200 | loss 0.0172 | 6.15 it/s (788 img/s) | 0.28h | this session should reach ~step 30000\n"}
+,{"stream_name":"stdout","time":1082.317292195,"data":"step 6400 | loss 0.0167 | 6.16 it/s (788 img/s) | 0.29h | this session should reach ~step 30000\n"}
+,{"stream_name":"stdout","time":1114.807351097,"data":"step 6600 | loss 0.0171 | 6.16 it/s (788 img/s) | 0.30h | this session should reach ~step 30000\n"}
+,{"stream_name":"stdout","time":1147.275632076,"data":"step 6800 | loss 0.0171 | 6.16 it/s (788 img/s) | 0.31h | this session should reach ~step 30000\n"}
+,{"stream_name":"stdout","time":1179.77898602,"data":"step 7000 | loss 0.0168 | 6.15 it/s (788 img/s) | 0.32h | this session should reach ~step 30000\n"}
+,{"stream_name":"stdout","time":1212.279332025,"data":"step 7200 | loss 0.0167 | 6.15 it/s (788 img/s) | 0.33h | this session should reach ~step 30000\n"}
+,{"stream_name":"stdout","time":1244.75889836,"data":"step 7400 | loss 0.0166 | 6.16 it/s (788 img/s) | 0.34h | this session should reach ~step 30000\n"}
+,{"stream_name":"stdout","time":1277.236135798,"data":"step 7600 | loss 0.0166 | 6.16 it/s (788 img/s) | 0.34h | this session should reach ~step 30000\n"}
+,{"stream_name":"stdout","time":1309.716628807,"data":"step 7800 | loss 0.0170 | 6.16 it/s (788 img/s) | 0.35h | this session should reach ~step 30000\n"}
+,{"stream_name":"stdout","time":1342.20375685,"data":"step 8000 | loss 0.0168 | 6.16 it/s (788 img/s) | 0.36h | this session should reach ~step 30000\n"}
+,{"stream_name":"stdout","time":1374.678715801,"data":"step 8200 | loss 0.0165 | 6.16 it/s (788 img/s) | 0.37h | this session should reach ~step 30000\n"}
+,{"stream_name":"stdout","time":1407.195535645,"data":"step 8400 | loss 0.0166 | 6.15 it/s (787 img/s) | 0.38h | this session should reach ~step 30000\n"}
+,{"stream_name":"stdout","time":1439.724313859,"data":"step 8600 | loss 0.0168 | 6.15 it/s (787 img/s) | 0.39h | this session should reach ~step 30000\n"}
+,{"stream_name":"stdout","time":1472.273848962,"data":"step 8800 | loss 0.0164 | 6.14 it/s (787 img/s) | 0.40h | this session should reach ~step 30000\n"}
+,{"stream_name":"stdout","time":1504.815861835,"data":"step 9000 | loss 0.0167 | 6.15 it/s (787 img/s) | 0.41h | this session should reach ~step 30000\n"}
+,{"stream_name":"stdout","time":1537.369418701,"data":"step 9200 | loss 0.0169 | 6.14 it/s (786 img/s) | 0.42h | this session should reach ~step 30000\n"}
+,{"stream_name":"stdout","time":1569.876748394,"data":"step 9400 | loss 0.0165 | 6.15 it/s (788 img/s) | 0.43h | this session should reach ~step 30000\n"}
+,{"stream_name":"stdout","time":1602.424551123,"data":"step 9600 | loss 0.0167 | 6.15 it/s (787 img/s) | 0.44h | this session should reach ~step 30000\n"}
+,{"stream_name":"stdout","time":1634.967625711,"data":"step 9800 | loss 0.0165 | 6.14 it/s (787 img/s) | 0.44h | this session should reach ~step 30000\n"}
+,{"stream_name":"stdout","time":1667.509384521,"data":"step 10000 | loss 0.0165 | 6.15 it/s (787 img/s) | 0.45h | this session should reach ~step 30000\n"}
+,{"stream_name":"stdout","time":1703.128960462,"data":"step 10200 | loss 0.0166 | 5.61 it/s (719 img/s) | 0.46h | this session should reach ~step 30000\n"}
+,{"stream_name":"stdout","time":1735.718534258,"data":"step 10400 | loss 0.0165 | 6.14 it/s (786 img/s) | 0.47h | this session should reach ~step 30000\n"}
+,{"stream_name":"stdout","time":1768.471270578,"data":"step 10600 | loss 0.0167 | 6.11 it/s (782 img/s) | 0.48h | this session should reach ~step 30000\n"}
+,{"stream_name":"stdout","time":1801.130598145,"data":"step 10800 | loss 0.0164 | 6.12 it/s (784 img/s) | 0.49h | this session should reach ~step 30000\n"}
+,{"stream_name":"stdout","time":1833.775547533,"data":"step 11000 | loss 0.0167 | 6.13 it/s (784 img/s) | 0.50h | this session should reach ~step 30000\n"}
+,{"stream_name":"stdout","time":1866.510300317,"data":"step 11200 | loss 0.0163 | 6.11 it/s (782 img/s) | 0.51h | this session should reach ~step 30000\n"}
+,{"stream_name":"stdout","time":1899.074896367,"data":"step 11400 | loss 0.0164 | 6.14 it/s (786 img/s) | 0.52h | this session should reach ~step 30000\n"}
+,{"stream_name":"stdout","time":1931.593399974,"data":"step 11600 | loss 0.0166 | 6.15 it/s (787 img/s) | 0.53h | this session should reach ~step 30000\n"}
+,{"stream_name":"stdout","time":1964.085845752,"data":"step 11800 | loss 0.0164 | 6.16 it/s (788 img/s) | 0.54h | this session should reach ~step 30000\n"}
+,{"stream_name":"stdout","time":1996.595727046,"data":"step 12000 | loss 0.0163 | 6.15 it/s (787 img/s) | 0.54h | this session should reach ~step 30000\n"}
+,{"stream_name":"stdout","time":2029.125350236,"data":"step 12200 | loss 0.0166 | 6.15 it/s (787 img/s) | 0.55h | this session should reach ~step 30000\n"}
+,{"stream_name":"stdout","time":2061.68328136,"data":"step 12400 | loss 0.0164 | 6.14 it/s (786 img/s) | 0.56h | this session should reach ~step 30000\n"}
+,{"stream_name":"stdout","time":2094.177610376,"data":"step 12600 | loss 0.0163 | 6.15 it/s (788 img/s) | 0.57h | this session should reach ~step 30000\n"}
+,{"stream_name":"stdout","time":2126.697597507,"data":"step 12800 | loss 0.0162 | 6.15 it/s (787 img/s) | 0.58h | this session should reach ~step 30000\n"}
+,{"stream_name":"stdout","time":2159.215043663,"data":"step 13000 | loss 0.0165 | 6.15 it/s (787 img/s) | 0.59h | this session should reach ~step 30000\n"}
+,{"stream_name":"stdout","time":2191.718603237,"data":"step 13200 | loss 0.0162 | 6.15 it/s (788 img/s) | 0.60h | this session should reach ~step 30000\n"}
+,{"stream_name":"stdout","time":2224.252162018,"data":"step 13400 | loss 0.0166 | 6.15 it/s (787 img/s) | 0.61h | this session should reach ~step 30000\n"}
+,{"stream_name":"stdout","time":2256.768709622,"data":"step 13600 | loss 0.0165 | 6.15 it/s (787 img/s) | 0.62h | this session should reach ~step 30000\n"}
+,{"stream_name":"stdout","time":2289.279643031,"data":"step 13800 | loss 0.0161 | 6.15 it/s (787 img/s) | 0.63h | this session should reach ~step 30000\n"}
+,{"stream_name":"stdout","time":2321.75704485,"data":"step 14000 | loss 0.0160 | 6.16 it/s (788 img/s) | 0.63h | this session should reach ~step 30000\n"}
+,{"stream_name":"stdout","time":2354.269382951,"data":"step 14200 | loss 0.0161 | 6.15 it/s (787 img/s) | 0.64h | this session should reach ~step 30000\n"}
+,{"stream_name":"stdout","time":2386.757856572,"data":"step 14400 | loss 0.0164 | 6.16 it/s (788 img/s) | 0.65h | this session should reach ~step 30000\n"}
+,{"stream_name":"stdout","time":2419.258951657,"data":"step 14600 | loss 0.0165 | 6.15 it/s (788 img/s) | 0.66h | this session should reach ~step 30000\n"}
+,{"stream_name":"stdout","time":2451.748255648,"data":"step 14800 | loss 0.0163 | 6.16 it/s (788 img/s) | 0.67h | this session should reach ~step 30000\n"}
+,{"stream_name":"stdout","time":2484.282707676,"data":"step 15000 | loss 0.0160 | 6.15 it/s (787 img/s) | 0.68h | this session should reach ~step 30000\n"}
+,{"stream_name":"stdout","time":2519.855030612,"data":"step 15200 | loss 0.0159 | 5.62 it/s (720 img/s) | 0.69h | this session should reach ~step 30000\n"}
+,{"stream_name":"stdout","time":2552.411335367,"data":"step 15400 | loss 0.0161 | 6.14 it/s (786 img/s) | 0.70h | this session should reach ~step 30000\n"}
+,{"stream_name":"stdout","time":2585.096514628,"data":"step 15600 | loss 0.0163 | 6.12 it/s (783 img/s) | 0.71h | this session should reach ~step 30000\n"}
+,{"stream_name":"stdout","time":2617.72462427,"data":"step 15800 | loss 0.0162 | 6.13 it/s (785 img/s) | 0.72h | this session should reach ~step 30000\n"}
+,{"stream_name":"stdout","time":2650.294563127,"data":"step 16000 | loss 0.0158 | 6.14 it/s (786 img/s) | 0.73h | this session should reach ~step 30000\n"}
+,{"stream_name":"stdout","time":2682.824278311,"data":"step 16200 | loss 0.0161 | 6.15 it/s (787 img/s) | 0.74h | this session should reach ~step 30000\n"}
+,{"stream_name":"stdout","time":2715.34834837,"data":"step 16400 | loss 0.0159 | 6.15 it/s (787 img/s) | 0.74h | this session should reach ~step 30000\n"}
+,{"stream_name":"stdout","time":2747.863575344,"data":"step 16600 | loss 0.0157 | 6.15 it/s (787 img/s) | 0.75h | this session should reach ~step 30000\n"}
+,{"stream_name":"stdout","time":2780.386510722,"data":"step 16800 | loss 0.0160 | 6.15 it/s (787 img/s) | 0.76h | this session should reach ~step 30000\n"}
+,{"stream_name":"stdout","time":2812.9086835,"data":"step 17000 | loss 0.0159 | 6.15 it/s (787 img/s) | 0.77h | this session should reach ~step 30000\n"}
+,{"stream_name":"stdout","time":2845.394986539,"data":"step 17200 | loss 0.0163 | 6.16 it/s (788 img/s) | 0.78h | this session should reach ~step 30000\n"}
+,{"stream_name":"stdout","time":2877.907535901,"data":"step 17400 | loss 0.0160 | 6.15 it/s (787 img/s) | 0.79h | this session should reach ~step 30000\n"}
+,{"stream_name":"stdout","time":2910.389234461,"data":"step 17600 | loss 0.0160 | 6.16 it/s (788 img/s) | 0.80h | this session should reach ~step 30000\n"}
+,{"stream_name":"stdout","time":2942.890122238,"data":"step 17800 | loss 0.0160 | 6.15 it/s (788 img/s) | 0.81h | this session should reach ~step 30000\n"}
+,{"stream_name":"stdout","time":2975.399303986,"data":"step 18000 | loss 0.0162 | 6.15 it/s (787 img/s) | 0.82h | this session should reach ~step 30000\n"}
+,{"stream_name":"stdout","time":3007.884550921,"data":"step 18200 | loss 0.0161 | 6.16 it/s (788 img/s) | 0.83h | this session should reach ~step 30000\n"}
+,{"stream_name":"stdout","time":3040.379230212,"data":"step 18400 | loss 0.0162 | 6.15 it/s (788 img/s) | 0.83h | this session should reach ~step 30000\n"}
+,{"stream_name":"stdout","time":3072.899148106,"data":"step 18600 | loss 0.0164 | 6.15 it/s (787 img/s) | 0.84h | this session should reach ~step 30000\n"}
+,{"stream_name":"stdout","time":3105.399385209,"data":"step 18800 | loss 0.0162 | 6.15 it/s (788 img/s) | 0.85h | this session should reach ~step 30000\n"}
+,{"stream_name":"stdout","time":3137.882051608,"data":"step 19000 | loss 0.0159 | 6.16 it/s (788 img/s) | 0.86h | this session should reach ~step 30000\n"}
+,{"stream_name":"stdout","time":3170.379608745,"data":"step 19200 | loss 0.0161 | 6.15 it/s (788 img/s) | 0.87h | this session should reach ~step 30000\n"}
+,{"stream_name":"stdout","time":3202.871665234,"data":"step 19400 | loss 0.0160 | 6.15 it/s (788 img/s) | 0.88h | this session should reach ~step 30000\n"}
+,{"stream_name":"stdout","time":3235.360284459,"data":"step 19600 | loss 0.0162 | 6.16 it/s (788 img/s) | 0.89h | this session should reach ~step 30000\n"}
+,{"stream_name":"stdout","time":3267.843353574,"data":"step 19800 | loss 0.0157 | 6.16 it/s (788 img/s) | 0.90h | this session should reach ~step 30000\n"}
+,{"stream_name":"stdout","time":3300.375835166,"data":"step 20000 | loss 0.0161 | 6.15 it/s (787 img/s) | 0.91h | this session should reach ~step 30000\n"}
+,{"stream_name":"stdout","time":3335.985787504,"data":"step 20200 | loss 0.0158 | 5.62 it/s (719 img/s) | 0.92h | this session should reach ~step 30000\n"}
+,{"stream_name":"stdout","time":3368.535119688,"data":"step 20400 | loss 0.0156 | 6.14 it/s (786 img/s) | 0.93h | this session should reach ~step 30000\n"}
+,{"stream_name":"stdout","time":3401.259887716,"data":"step 20600 | loss 0.0157 | 6.11 it/s (782 img/s) | 0.93h | this session should reach ~step 30000\n"}
+,{"stream_name":"stdout","time":3433.7901224,"data":"step 20800 | loss 0.0156 | 6.15 it/s (787 img/s) | 0.94h | this session should reach ~step 30000\n"}
+,{"stream_name":"stdout","time":3466.262041918,"data":"step 21000 | loss 0.0159 | 6.16 it/s (788 img/s) | 0.95h | this session should reach ~step 30000\n"}
+,{"stream_name":"stdout","time":3498.757583618,"data":"step 21200 | loss 0.0159 | 6.15 it/s (788 img/s) | 0.96h | this session should reach ~step 30000\n"}
+,{"stream_name":"stdout","time":3531.217308395,"data":"step 21400 | loss 0.0157 | 6.16 it/s (789 img/s) | 0.97h | this session should reach ~step 30000\n"}
+,{"stream_name":"stdout","time":3563.714222685,"data":"step 21600 | loss 0.0157 | 6.15 it/s (788 img/s) | 0.98h | this session should reach ~step 30000\n"}
+,{"stream_name":"stdout","time":3596.212072539,"data":"step 21800 | loss 0.0162 | 6.15 it/s (788 img/s) | 0.99h | this session should reach ~step 30000\n"}
+,{"stream_name":"stdout","time":3628.712315659,"data":"step 22000 | loss 0.0160 | 6.15 it/s (788 img/s) | 1.00h | this session should reach ~step 30000\n"}
+,{"stream_name":"stdout","time":3661.501732432,"data":"step 22200 | loss 0.0158 | 6.10 it/s (781 img/s) | 1.01h | this session should reach ~step 30000\n"}
+,{"stream_name":"stdout","time":3694.040892217,"data":"step 22400 | loss 0.0156 | 6.15 it/s (787 img/s) | 1.02h | this session should reach ~step 30000\n"}
+,{"stream_name":"stdout","time":3726.542072685,"data":"step 22600 | loss 0.0157 | 6.15 it/s (788 img/s) | 1.03h | this session should reach ~step 30000\n"}
+,{"stream_name":"stdout","time":3759.118399934,"data":"step 22800 | loss 0.0160 | 6.14 it/s (786 img/s) | 1.03h | this session should reach ~step 30000\n"}
+,{"stream_name":"stdout","time":3791.722885166,"data":"step 23000 | loss 0.0157 | 6.13 it/s (785 img/s) | 1.04h | this session should reach ~step 30000\n"}
+,{"stream_name":"stdout","time":3824.252785862,"data":"step 23200 | loss 0.0160 | 6.15 it/s (787 img/s) | 1.05h | this session should reach ~step 30000\n"}
+,{"stream_name":"stdout","time":3856.79814721,"data":"step 23400 | loss 0.0157 | 6.15 it/s (787 img/s) | 1.06h | this session should reach ~step 30000\n"}
+,{"stream_name":"stdout","time":3889.323548541,"data":"step 23600 | loss 0.0158 | 6.15 it/s (787 img/s) | 1.07h | this session should reach ~step 30000\n"}
+,{"stream_name":"stdout","time":3921.902333633,"data":"step 23800 | loss 0.0161 | 6.14 it/s (786 img/s) | 1.08h | this session should reach ~step 30000\n"}
+,{"stream_name":"stdout","time":3954.49889632,"data":"step 24000 | loss 0.0159 | 6.14 it/s (785 img/s) | 1.09h | this session should reach ~step 30000\n"}
+,{"stream_name":"stdout","time":3987.032980825,"data":"step 24200 | loss 0.0157 | 6.15 it/s (787 img/s) | 1.10h | this session should reach ~step 30000\n"}
+,{"stream_name":"stdout","time":4019.582967556,"data":"step 24400 | loss 0.0159 | 6.14 it/s (786 img/s) | 1.11h | this session should reach ~step 30000\n"}
+,{"stream_name":"stdout","time":4052.161596499,"data":"step 24600 | loss 0.0157 | 6.14 it/s (786 img/s) | 1.12h | this session should reach ~step 30000\n"}
+,{"stream_name":"stdout","time":4084.7117695,"data":"step 24800 | loss 0.0160 | 6.14 it/s (786 img/s) | 1.12h | this session should reach ~step 30000\n"}
+,{"stream_name":"stdout","time":4117.274795588,"data":"step 25000 | loss 0.0157 | 6.14 it/s (786 img/s) | 1.13h | this session should reach ~step 30000\n"}
+,{"stream_name":"stdout","time":4153.262231507,"data":"step 25200 | loss 0.0155 | 5.56 it/s (711 img/s) | 1.14h | this session should reach ~step 30000\n"}
+,{"stream_name":"stdout","time":4185.880926142,"data":"step 25400 | loss 0.0159 | 6.13 it/s (785 img/s) | 1.15h | this session should reach ~step 30000\n"}
+,{"stream_name":"stdout","time":4218.527368368,"data":"step 25600 | loss 0.0153 | 6.13 it/s (784 img/s) | 1.16h | this session should reach ~step 30000\n"}
+,{"stream_name":"stdout","time":4251.136592179,"data":"step 25800 | loss 0.0158 | 6.13 it/s (785 img/s) | 1.17h | this session should reach ~step 30000\n"}
+,{"stream_name":"stdout","time":4283.676619992,"data":"step 26000 | loss 0.0156 | 6.15 it/s (787 img/s) | 1.18h | this session should reach ~step 30000\n"}
+,{"stream_name":"stdout","time":4316.236546162,"data":"step 26200 | loss 0.0158 | 6.14 it/s (786 img/s) | 1.19h | this session should reach ~step 30000\n"}
+,{"stream_name":"stdout","time":4348.787713586,"data":"step 26400 | loss 0.0158 | 6.14 it/s (786 img/s) | 1.20h | this session should reach ~step 30000\n"}
+,{"stream_name":"stdout","time":4381.293191429,"data":"step 26600 | loss 0.0158 | 6.15 it/s (788 img/s) | 1.21h | this session should reach ~step 30000\n"}
+,{"stream_name":"stdout","time":4413.798042068,"data":"step 26800 | loss 0.0156 | 6.15 it/s (788 img/s) | 1.22h | this session should reach ~step 30000\n"}
+,{"stream_name":"stdout","time":4446.333956847,"data":"step 27000 | loss 0.0162 | 6.15 it/s (787 img/s) | 1.23h | this session should reach ~step 30000\n"}
+,{"stream_name":"stdout","time":4478.801572832,"data":"step 27200 | loss 0.0155 | 6.16 it/s (789 img/s) | 1.23h | this session should reach ~step 30000\n"}
+,{"stream_name":"stdout","time":4511.340749544,"data":"step 27400 | loss 0.0152 | 6.15 it/s (787 img/s) | 1.24h | this session should reach ~step 30000\n"}
+,{"stream_name":"stdout","time":4543.851399818,"data":"step 27600 | loss 0.0158 | 6.15 it/s (787 img/s) | 1.25h | this session should reach ~step 30000\n"}
+,{"stream_name":"stdout","time":4576.351050201,"data":"step 27800 | loss 0.0158 | 6.15 it/s (788 img/s) | 1.26h | this session should reach ~step 30000\n"}
+,{"stream_name":"stdout","time":4608.821612888,"data":"step 28000 | loss 0.0161 | 6.16 it/s (788 img/s) | 1.27h | this session should reach ~step 30000\n"}
+,{"stream_name":"stdout","time":4641.331962904,"data":"step 28200 | loss 0.0157 | 6.15 it/s (787 img/s) | 1.28h | this session should reach ~step 30000\n"}
+,{"stream_name":"stdout","time":4673.797334567,"data":"step 28400 | loss 0.0157 | 6.16 it/s (789 img/s) | 1.29h | this session should reach ~step 30000\n"}
+,{"stream_name":"stdout","time":4706.326271541,"data":"step 28600 | loss 0.0158 | 6.15 it/s (787 img/s) | 1.30h | this session should reach ~step 30000\n"}
+,{"stream_name":"stdout","time":4738.815638212,"data":"step 28800 | loss 0.0156 | 6.16 it/s (788 img/s) | 1.31h | this session should reach ~step 30000\n"}
+,{"stream_name":"stdout","time":4771.329143184,"data":"step 29000 | loss 0.0157 | 6.15 it/s (787 img/s) | 1.32h | this session should reach ~step 30000\n"}
+,{"stream_name":"stdout","time":4803.81789759,"data":"step 29200 | loss 0.0158 | 6.16 it/s (788 img/s) | 1.32h | this session should reach ~step 30000\n"}
+,{"stream_name":"stdout","time":4836.326850672,"data":"step 29400 | loss 0.0154 | 6.15 it/s (787 img/s) | 1.33h | this session should reach ~step 30000\n"}
+,{"stream_name":"stdout","time":4868.842374993,"data":"step 29600 | loss 0.0158 | 6.15 it/s (787 img/s) | 1.34h | this session should reach ~step 30000\n"}
+,{"stream_name":"stdout","time":4901.350925696,"data":"step 29800 | loss 0.0155 | 6.15 it/s (788 img/s) | 1.35h | this session should reach ~step 30000\n"}
+,{"stream_name":"stdout","time":4933.849473852,"data":"step 30000 | loss 0.0157 | 6.15 it/s (788 img/s) | 1.36h | this session should reach ~step 30000\n"}
+,{"stream_name":"stdout","time":4940.410805757,"data":"[*] done at step 30000/30000. Output in /kaggle/working/runs/mnist\n"}
+,{"stream_name":"stdout","time":4943.985861147,"data":"/kaggle/working/runs/mnist/samples/step_0030000.png\n"}
+,{"stream_name":"stdout","time":4944.01531197,"data":"$ torchrun --standalone --nproc_per_node=2 evaluate.py --ckpt /kaggle/working/runs/mnist/latest.pt --num 10000 --out /kaggle/working/report\n"}
+,{"stream_name":"stdout","time":4945.75001279,"data":"W1212 01:17:41.800000 112 torch/distributed/run.py:851] \n"}
+,{"stream_name":"stdout","time":4945.751415065,"data":"W1212 01:17:41.800000 112 torch/distributed/run.py:851] *****************************************\n"}
+,{"stream_name":"stdout","time":4945.75283945,"data":"W1212 01:17:41.800000 112 torch/distributed/run.py:851] Setting OMP_NUM_THREADS environment variable for each process to be 1 in default, to avoid your system being overloaded, please further tune the variable for optimal performance in your application as needed. \n"}
+,{"stream_name":"stdout","time":4945.754178142,"data":"W1212 01:17:41.800000 112 torch/distributed/run.py:851] *****************************************\n"}
+,{"stream_name":"stdout","time":4949.844811516,"data":"/usr/local/lib/python3.13/dist-packages/torch/distributed/c10d_logger.py:83: UserWarning: barrier(): using the device under current context. You can specify `device_id` in `init_process_group` to mute this warning.\n"}
+,{"stream_name":"stdout","time":4949.846126702,"data":"  return func(*args, **kwargs)\n"}
+,{"stream_name":"stdout","time":4949.847133302,"data":"[rank0]:[W1212 01:17:45.362324040 ProcessGroupNCCL.cpp:5188] Guessing device ID based on global rank. This can cause a hang if rank to GPU mapping is heterogeneous. You can specify device_id in init_process_group()\n"}
+,{"stream_name":"stdout","time":4975.219998877,"data":"[rank 0] batch 1/20\n"}
+,{"stream_name":"stdout","time":4976.664834945,"data":"[rank 1] batch 1/20\n"}
+,{"stream_name":"stdout","time":4998.887100055,"data":"[rank 0] batch 2/20\n"}
+,{"stream_name":"stdout","time":5003.21047444,"data":"[rank 1] batch 2/20\n"}
+,{"stream_name":"stdout","time":5022.292397563,"data":"[rank 0] batch 3/20\n"}
+,{"stream_name":"stdout","time":5027.833902987,"data":"[rank 1] batch 3/20\n"}
+,{"stream_name":"stdout","time":5045.586666014,"data":"[rank 0] batch 4/20\n"}
+,{"stream_name":"stdout","time":5052.507912254,"data":"[rank 1] batch 4/20\n"}
+,{"stream_name":"stdout","time":5068.990693082,"data":"[rank 0] batch 5/20\n"}
+,{"stream_name":"stdout","time":5077.840415476,"data":"[rank 1] batch 5/20\n"}
+,{"stream_name":"stdout","time":5092.434721866,"data":"[rank 0] batch 6/20\n"}
+,{"stream_name":"stdout","time":5102.988513112,"data":"[rank 1] batch 6/20\n"}
+,{"stream_name":"stdout","time":5115.795722625,"data":"[rank 0] batch 7/20\n"}
+,{"stream_name":"stdout","time":5127.88917226,"data":"[rank 1] batch 7/20\n"}
+,{"stream_name":"stdout","time":5139.134556549,"data":"[rank 0] batch 8/20\n"}
+,{"stream_name":"stdout","time":5152.791813843,"data":"[rank 1] batch 8/20\n"}
+,{"stream_name":"stdout","time":5162.501980461,"data":"[rank 0] batch 9/20\n"}
+,{"stream_name":"stdout","time":5177.88411794,"data":"[rank 1] batch 9/20\n"}
+,{"stream_name":"stdout","time":5185.854870398,"data":"[rank 0] batch 10/20\n"}
+,{"stream_name":"stdout","time":5203.189026127,"data":"[rank 1] batch 10/20\n"}
+,{"stream_name":"stdout","time":5209.238579313,"data":"[rank 0] batch 11/20\n"}
+,{"stream_name":"stdout","time":5228.482830548,"data":"[rank 1] batch 11/20\n"}
+,{"stream_name":"stdout","time":5232.612221623,"data":"[rank 0] batch 12/20\n"}
+,{"stream_name":"stdout","time":5253.792096311,"data":"[rank 1] batch 12/20\n"}
+,{"stream_name":"stdout","time":5256.020960328,"data":"[rank 0] batch 13/20\n"}
+,{"stream_name":"stdout","time":5278.996570539,"data":"[rank 1] batch 13/20\n"}
+,{"stream_name":"stdout","time":5279.445719622,"data":"[rank 0] batch 14/20\n"}
+,{"stream_name":"stdout","time":5302.904388073,"data":"[rank 0] batch 15/20\n"}
+,{"stream_name":"stdout","time":5304.227842231,"data":"[rank 1] batch 14/20\n"}
+,{"stream_name":"stdout","time":5326.29776883,"data":"[rank 0] batch 16/20\n"}
+,{"stream_name":"stdout","time":5329.435597609,"data":"[rank 1] batch 15/20\n"}
+,{"stream_name":"stdout","time":5349.721918534,"data":"[rank 0] batch 17/20\n"}
+,{"stream_name":"stdout","time":5354.631424636,"data":"[rank 1] batch 16/20\n"}
+,{"stream_name":"stdout","time":5373.107815866,"data":"[rank 0] batch 18/20\n"}
+,{"stream_name":"stdout","time":5379.825858266,"data":"[rank 1] batch 17/20\n"}
+,{"stream_name":"stdout","time":5396.483829485,"data":"[rank 0] batch 19/20\n"}
+,{"stream_name":"stdout","time":5404.966934554,"data":"[rank 1] batch 18/20\n"}
+,{"stream_name":"stdout","time":5419.868541284,"data":"[rank 0] batch 20/20\n"}
+,{"stream_name":"stdout","time":5430.101881591,"data":"[rank 1] batch 19/20\n"}
+,{"stream_name":"stdout","time":5455.319567787,"data":"[rank 1] batch 20/20\n"}
+,{"stream_name":"stdout","time":5471.062072613,"data":"Downloading: \"https://github.com/toshas/torch-fidelity/releases/download/v0.2.0/weights-inception-2015-12-05-6726825d.pth\" to /root/.cache/torch/hub/checkpoints/weights-inception-2015-12-05-6726825d.pth\n"}
+,{"stream_name":"stdout","time":5745.252381298,"data":"{\n"}
+,{"stream_name":"stdout","time":5745.253244866,"data":"  \"run\": \"mnist\",\n"}
+,{"stream_name":"stdout","time":5745.254082077,"data":"  \"step\": 30000,\n"}
+,{"stream_name":"stdout","time":5745.254938219,"data":"  \"num_fake\": 10000,\n"}
+,{"stream_name":"stdout","time":5745.255823744,"data":"  \"num_real\": 50000,\n"}
+,{"stream_name":"stdout","time":5745.25675116,"data":"  \"ddim_steps\": 100,\n"}
+,{"stream_name":"stdout","time":5745.257638599,"data":"  \"frechet_inception_distance\": 2.313751951307921\n"}
+,{"stream_name":"stdout","time":5745.258425255,"data":"}\n"}
+,{"stream_name":"stdout","time":5747.203683793,"data":"$ /usr/bin/python3 inference.py --ckpt /kaggle/working/runs/mnist/latest.pt --out /kaggle/working/report\n"}
+,{"stream_name":"stdout","time":5758.04769755,"data":"[*] mnist at step 30000 on cuda:0\n"}
+,{"stream_name":"stdout","time":5758.049408812,"data":"[*] saved grid_mnist_30000_ddim.png and sequence_mnist_30000_ddim.png to /kaggle/working/report\n"}
+,{"stream_name":"stderr","time":5761.972040837,"data":"/usr/local/lib/python3.13/dist-packages/mistune.py:435: SyntaxWarning: invalid escape sequence '\\|'\n"}
+,{"stream_name":"stderr","time":5761.972069415,"data":"  cells[i][c] = re.sub('\\\\\\\\\\|', '|', cell)\n"}
+,{"stream_name":"stderr","time":5762.108060421,"data":"/usr/local/lib/python3.13/dist-packages/nbconvert/filters/filter_links.py:36: SyntaxWarning: invalid escape sequence '\\_'\n"}
+,{"stream_name":"stderr","time":5762.108093601,"data":"  text = re.sub(r'_', '\\_', text) # Escape underscores in display text\n"}
+,{"stream_name":"stderr","time":5762.850975653,"data":"[NbConvertApp] Converting notebook __notebook__.ipynb to notebook\n"}
+,{"stream_name":"stderr","time":5762.954391822,"data":"[NbConvertApp] Writing 167521 bytes to __notebook__.ipynb\n"}
+,{"stream_name":"stderr","time":5765.526234078,"data":"[NbConvertApp] Converting notebook __notebook__.ipynb to html\n"}
+,{"stream_name":"stderr","time":5766.050971621,"data":"[NbConvertApp] Support files will be in __results___files/\n"}
+,{"stream_name":"stderr","time":5766.050997015,"data":"[NbConvertApp] Making directory __results___files\n"}
+,{"stream_name":"stderr","time":5766.051221139,"data":"[NbConvertApp] Making directory __results___files\n"}
+,{"stream_name":"stderr","time":5766.051429017,"data":"[NbConvertApp] Making directory __results___files\n"}
+,{"stream_name":"stderr","time":5766.051729405,"data":"[NbConvertApp] Writing 312029 bytes to __results__.html\n"}
+]

@@ -103,3 +103,7 @@ modal run --detach modal_train.py::eval_snapshots --steps 100000   # FID of a sn
 ```
 
 A checkpoint is written every 30 minutes and every 25k steps, so a stop loses at most 30 minutes.
+
+## Results so far
+
+See `reports/README.md`. CIFAR-10 (paper setting) reached FID 8.35 (50k samples) after 100k steps.

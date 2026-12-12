@@ -1,0 +1,10 @@
+{
+  "run": "cifar10",
+  "step": 25000,
+  "num_fake": 10000,
+  "num_real": 50000,
+  "ddim_steps": 50,
+  "inception_score_mean": 7.66693632627216,
+  "inception_score_std": 0.14270747622422836,
+  "frechet_inception_distance": 15.59533078295101
+}
