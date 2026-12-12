@@ -13,7 +13,7 @@ from PIL import Image
 IMAGE_EXTS = ('.jpg', '.jpeg', '.png', '.webp')
 # folder-name fragments used to locate an attached Kaggle dataset under /kaggle/input
 KAGGLE_HINTS = {'celeba': ('celeba',), 'bedroom': ('bedroom', 'lsun'),
-                'cifar10': ('cifar',), 'mnist': ('mnist',)}
+                'cifar10': ('cifar',), 'mnist': ('mnist',), 'fashionmnist': ('fashion',)}
 
 
 def default_cache_dir():
@@ -43,7 +43,7 @@ def find_kaggle_source(dataset, root='/kaggle/input', max_depth=3):
                                                   for h in KAGGLE_HINTS[dataset]):
                 continue
             # an attached notebook output may share the name; it only holds a few sample PNGs
-            if dataset in ('cifar10', 'mnist') or _has_images(path, 1000):
+            if dataset in ('cifar10', 'mnist', 'fashionmnist') or _has_images(path, 1000):
                 return path
     return None
 
@@ -105,7 +105,8 @@ def _build_from_folder(cfg, source, out, workers):
 
 def _build_from_torchvision(cfg, source, out):
     from torchvision import datasets
-    cls = datasets.CIFAR10 if cfg.dataset == 'cifar10' else datasets.MNIST
+    cls = {'cifar10': datasets.CIFAR10, 'mnist': datasets.MNIST,
+           'fashionmnist': datasets.FashionMNIST}[cfg.dataset]
     root = source or 'data'
     try:
         ds = cls(root=root, train=True, download=False)
@@ -130,7 +131,7 @@ def prepare(cfg, source=None, cache_dir=None, workers=None):
     os.makedirs(os.path.dirname(out), exist_ok=True)
     if source is None and os.path.isdir('/kaggle/input'):
         source = find_kaggle_source(cfg.dataset)
-    if cfg.dataset in ('cifar10', 'mnist'):
+    if cfg.dataset in ('cifar10', 'mnist', 'fashionmnist'):
         _build_from_torchvision(cfg, source, out)
     else:
         if source is None:

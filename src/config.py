@@ -41,6 +41,8 @@ class Config:
 PRESETS = {
     'mnist': Config(name='mnist', dataset='mnist', image_size=32, channels=1,
                     base_ch=64, hflip=False, total_steps=30_000, warmup_steps=1000),
+    'fashion_mnist': Config(name='fashion_mnist', dataset='fashionmnist', image_size=32, channels=1,
+                            base_ch=64, hflip=False, total_steps=40_000, warmup_steps=1000),
     'cifar10': Config(name='cifar10', dataset='cifar10', image_size=32, dropout=0.1),
     'cifar10_cosine': Config(name='cifar10_cosine', dataset='cifar10', image_size=32, dropout=0.1,
                              schedule='cosine'),
