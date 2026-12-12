@@ -97,7 +97,7 @@ step 25k: 15.60, step 50k: 12.46.
 Resume with the remaining budget (a fresh time limit starts from the moment you launch):
 
 ```bash
-DDPM_GPU=L40S modal run --detach modal_train.py --resume --hours 4.8
+DDPM_GPU=L40S modal run --detach modal_train.py::main --resume --hours 4.7
 modal app logs ddpm                         # progress and GPU utilisation
 modal run --detach modal_train.py::eval_snapshots --steps 100000   # FID of a snapshot
 ```

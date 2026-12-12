@@ -1,9 +1,9 @@
 """Train and evaluate on Modal GPUs. Resumes by itself if the container is restarted.
 
-    modal run --detach modal_train.py                        # CIFAR-10, paper-size model, 2x H100, 8 h
-    DDPM_GPU=L40S modal run --detach modal_train.py --resume --hours 4.8   # continue after a pause
-    DDPM_GPU=L40S modal run --detach modal_train.py          # one cheaper GPU
-    modal run --detach modal_train.py --run cifar10_cosine   # a second run, can go in parallel
+    modal run --detach modal_train.py::main                        # CIFAR-10, paper-size model, 2x H100, 8 h
+    DDPM_GPU=L40S modal run --detach modal_train.py::main --resume --hours 4.7   # continue after a pause
+    DDPM_GPU=L40S modal run --detach modal_train.py::main          # one cheaper GPU
+    modal run --detach modal_train.py::main --run cifar10_cosine   # a second run, can go in parallel
     modal app logs ddpm                                      # progress and GPU utilisation
     modal volume get ddpm-runs cifar10 results/              # download the results
 
