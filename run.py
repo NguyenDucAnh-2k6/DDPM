@@ -62,6 +62,8 @@ def parse_args():
     p.add_argument('--batch-size', type=int)
     p.add_argument('--micro-batch', type=int, default=0, help='max samples per forward pass (0=auto)')
     p.add_argument('--base-ch', type=int)
+    p.add_argument('--ch-mults', help='comma-separated channel multipliers, e.g. 1,2,2,2')
+    p.add_argument('--num-heads', type=int)
     p.add_argument('--lr', type=float)
     p.add_argument('--max-images', type=int)
     p.add_argument('--compile', action='store_true')
@@ -266,6 +268,15 @@ def train_stage(args, cfg, rank, world, device):
     return os.path.join(run_dir, 'latest.pt')
 
 
+def _parse_ch_mults(spec):
+    if spec is None:
+        return None
+    parts = [int(x) for x in spec.replace('(', '').replace(')', '').replace(' ', ',').split(',') if x]
+    if not parts:
+        raise ValueError(f'Invalid --ch-mults: {spec}')
+    return tuple(parts)
+
+
 def main():
     args = parse_args()
     cfg = get_config(
@@ -273,6 +284,8 @@ def main():
         total_steps=args.total_steps,
         batch_size=args.batch_size,
         base_ch=args.base_ch,
+        ch_mults=_parse_ch_mults(args.ch_mults),
+        num_heads=args.num_heads,
         lr=args.lr,
         max_images=args.max_images,
         ddim_steps=args.steps,
