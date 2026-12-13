@@ -5,9 +5,11 @@
     python run.py --run cifar10 --stage eval --ckpt runs/cifar10/latest.pt --ddim-sweep
 """
 import argparse
+from contextlib import nullcontext
 import copy
 import csv
 import glob
+import math
 import os
 import shutil
 import time
@@ -58,6 +60,7 @@ def parse_args():
     p.add_argument('--max-hours', type=float, default=0.0, help='0 = run until total_steps')
     p.add_argument('--total-steps', type=int)
     p.add_argument('--batch-size', type=int)
+    p.add_argument('--micro-batch', type=int, default=0, help='max samples per forward pass (0=auto)')
     p.add_argument('--base-ch', type=int)
     p.add_argument('--lr', type=float)
     p.add_argument('--max-images', type=int)
@@ -141,13 +144,24 @@ def train_stage(args, cfg, rank, world, device):
         net = torch.compile(net)
     diffusion = Diffusion(cfg, device)
     assert cfg.batch_size % world == 0, 'batch_size must be divisible by the number of GPUs'
+    per_gpu = cfg.batch_size // world
+    auto_cap = 16 if cfg.image_size >= 256 else per_gpu
+    cap = args.micro_batch if args.micro_batch > 0 else auto_cap
+    accum = 1
+    if cap < per_gpu:
+        for a in range(math.ceil(per_gpu / cap), per_gpu + 1):
+            if per_gpu % a == 0:
+                accum = a
+                break
+    micro_batch = per_gpu // accum
 
     seed = cfg.seed + 1000 * start_step + rank
     torch.manual_seed(seed)
-    data = ArrayData(cfg, cfg.batch_size // world, device, seed, args.cache_dir, split='train')
+    data = ArrayData(cfg, micro_batch, device, seed, args.cache_dir, split='train')
     n_params = sum(p.numel() for p in model.parameters())
     log(f'[*] {cfg.name}: {n_params / 1e6:.2f}M params | {len(data)} images | '
-        f'{world} x {device.type} | batch {cfg.batch_size} | target {cfg.total_steps} steps')
+        f'{world} x {device.type} | batch {cfg.batch_size} '
+        f'(micro {micro_batch} x accum {accum}) | target {cfg.total_steps} steps')
 
     def save(step, milestone=False):
         if not main_proc:
@@ -189,18 +203,23 @@ def train_stage(args, cfg, rank, world, device):
         for group in optimizer.param_groups:
             group['lr'] = lr
 
-        x = data.next()
         optimizer.zero_grad(set_to_none=True)
-        with torch.autocast(device.type, dtype=amp_dtype, enabled=device.type == 'cuda'):
-            loss = diffusion.loss(net, x)
-        scaler.scale(loss).backward()
+        step_loss = torch.zeros((), device=device)
+        for acc_i in range(accum):
+            x = data.next()
+            sync_ctx = net.no_sync() if (world > 1 and acc_i < accum - 1) else nullcontext()
+            with sync_ctx:
+                with torch.autocast(device.type, dtype=amp_dtype, enabled=device.type == 'cuda'):
+                    loss = diffusion.loss(net, x) / accum
+                scaler.scale(loss).backward()
+            step_loss += loss.detach()
         scaler.unscale_(optimizer)
         torch.nn.utils.clip_grad_norm_(model.parameters(), cfg.grad_clip)
         scaler.step(optimizer)
         scaler.update()
         step += 1
         update_ema(ema, model, min(cfg.ema_decay, (1 + step) / (10 + step)))
-        loss_sum += loss.detach()
+        loss_sum += step_loss
 
         if step % args.log_every == 0 or step == cfg.total_steps:
             now = time.time()

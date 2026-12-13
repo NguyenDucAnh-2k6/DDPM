@@ -3,7 +3,8 @@
     modal run --detach modal_train.py --run cifar10
     modal run --detach modal_train.py --run celeba
     modal run --detach modal_train.py --run bedroom
-    DDPM_GPU=L40S modal run --detach modal_train.py --run cifar10 --resume --hours 8
+    modal run modal_train.py --run bedroom --resume --hours 8
+    DDPM_GPU=H100:2 modal run --detach modal_train.py --run bedroom
     modal run --detach modal_train.py --run cifar10 --eval-only --ddim-sweep
 """
 import glob
@@ -16,9 +17,7 @@ import time
 
 import modal
 
-from src.config import get_config
-
-GPU = os.environ.get('DDPM_GPU', 'H100:2')
+GPU = os.environ.get('DDPM_GPU', 'L4')
 CODE = '/root/ddpm'
 
 app = modal.App('ddpm')
@@ -108,6 +107,9 @@ def log_gpus(stop, every=300):
               timeout=int(11.5 * 3600), retries=modal.Retries(max_retries=3, initial_delay=30.0))
 def run_remote(run, hours, batch_per_gpu, total_steps, ddim_sweep, eval_only, clock_token=''):
     import torch
+    if CODE not in sys.path:
+        sys.path.insert(0, CODE)
+    from src.config import get_config
     cfg = get_config(run)
     gpus = torch.cuda.device_count()
     batch_size = (batch_per_gpu * gpus) if batch_per_gpu > 0 else cfg.batch_size
@@ -136,6 +138,5 @@ def main(run: str = 'cifar10', hours: float = 10.5, batch_per_gpu: int = 0,
          total_steps: int = 0, resume: bool = False, eval_only: bool = False,
          ddim_sweep: bool = False):
     token = str(time.time()) if resume else ''
-    call = run_remote.spawn(run, hours, batch_per_gpu, total_steps, ddim_sweep, eval_only, token)
-    print(f'started {run} on {GPU}: {call.object_id}')
-    print('follow with: modal app logs ddpm')
+    print(f'launching {run} on {GPU}...', flush=True)
+    run_remote.remote(run, hours, batch_per_gpu, total_steps, ddim_sweep, eval_only, token)
