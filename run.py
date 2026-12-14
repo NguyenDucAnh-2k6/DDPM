@@ -38,11 +38,28 @@ RESUMABLE_CHANGES = {'total_steps', 'ddim_steps', 'ddim_spacing', 'ddim_eta', 'f
 def copy_history(src_dir, run_dir):
     if src_dir == os.path.abspath(run_dir):
         return
-    for pattern in ('log.csv', 'ema_*.pt', os.path.join('samples', '*.png')):
-        for path in glob.glob(os.path.join(src_dir, pattern)):
+    for pattern in ('log.csv', 'ema_*.pt', os.path.join('samples', '*.png'), os.path.join('report', '**')):
+        for path in glob.glob(os.path.join(src_dir, pattern), recursive=True):
+            if os.path.isdir(path):
+                continue
             target = os.path.join(run_dir, os.path.relpath(path, src_dir))
             if not os.path.exists(target):
+                os.makedirs(os.path.dirname(target), exist_ok=True)
                 shutil.copyfile(path, target)
+
+
+def resolve_eval_checkpoint(ckpt_arg, run_name, out_dir):
+    if ckpt_arg:
+        return ckpt_arg
+    ckpt = find_checkpoint(run_name, out_dir)
+    if ckpt:
+        return ckpt
+    emas = glob.glob(os.path.join(out_dir, run_name, 'ema_*.pt'))
+    for depth in range(1, 5):
+        emas += glob.glob(os.path.join('/kaggle/input', *['*'] * depth, run_name, 'ema_*.pt'))
+    if emas:
+        return max(emas, key=lambda p: int(os.path.basename(p)[4:-3]))
+    return os.path.join(out_dir, run_name, 'latest.pt')
 
 
 def parse_args():
@@ -88,6 +105,7 @@ def parse_args():
     p.add_argument('--nll-num', type=int, default=256, help='test images for VLB bits/dim (0=skip)')
     p.add_argument('--recon-num', type=int, default=512, help='test images for DDIM recon MSE (0=skip)')
     p.add_argument('--ddim-sweep', action='store_true', help='run DDIM (eta, S) comparison table')
+    p.add_argument('--sweep-only', action='store_true', help='run only the DDIM sweep without main eval')
     p.add_argument('--sweep-num', type=int, default=10000)
     p.add_argument('--no-slerp', action='store_true')
     p.add_argument('--seed', type=int, default=0)
@@ -142,6 +160,12 @@ def train_stage(args, cfg, rank, world, device):
         raise FileNotFoundError(f"no checkpoint for '{cfg.name}'. Attach previous output or check --out.")
     else:
         log('[*] starting from scratch')
+
+    if start_step >= cfg.total_steps:
+        if world > 1:
+            dist.barrier()
+        log(f'[*] already reached {start_step}/{cfg.total_steps} steps; skipping training')
+        return resume or os.path.join(run_dir, 'latest.pt')
 
     net = DDP(model, device_ids=[device.index] if device.type == 'cuda' else None) if world > 1 else model
     if args.compile:
@@ -316,6 +340,8 @@ def main():
     ckpt = args.ckpt or os.path.join(run_dir, 'latest.pt')
     if args.stage in ('all', 'train'):
         ckpt = train_stage(args, cfg, rank, world, device)
+    elif args.stage in ('sample', 'eval'):
+        ckpt = resolve_eval_checkpoint(args.ckpt, cfg.name, args.out)
 
     if args.stage in ('all', 'sample'):
         if rank == 0:
@@ -351,7 +377,8 @@ def main():
             spacing=args.spacing,
             nll_num=args.nll_num,
             recon_num=args.recon_num,
-            ddim_sweep=args.ddim_sweep,
+            ddim_sweep=args.ddim_sweep or args.sweep_only,
+            sweep_only=args.sweep_only,
             sweep_num=args.sweep_num,
             rank=rank,
             world=world,

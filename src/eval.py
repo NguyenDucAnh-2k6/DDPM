@@ -67,13 +67,16 @@ def _eval_test_metrics(diffusion, model, cfg, device, cache_dir, nll_num, recon_
     if recon_num > 0:
         n_rec = min(recon_num, max_n)
         idx = np.arange(n_rec)
+        n_rec_batches = (n_rec + batch_size - 1) // batch_size
+        print(f'[eval] computing DDIM reconstruction MSE on {n_rec} {split} images...', flush=True)
         total_mse, count = 0.0, 0
-        for s in range(0, n_rec, batch_size):
+        for b_idx, s in enumerate(range(0, n_rec, batch_size), 1):
             arr = data.get_batch_uint8(idx[s:s + batch_size])
             x0 = torch.from_numpy(arr).to(device).float() / 127.5 - 1.0
             mse = diffusion.ddim_reconstruct_mse(model, x0, steps=steps, spacing=spacing)
             total_mse += mse * x0.shape[0]
             count += x0.shape[0]
+            print(f'[eval] recon batch {b_idx}/{n_rec_batches}', flush=True)
         out['ddim_recon_mse'] = total_mse / count
         out['ddim_recon_num'] = count
 
@@ -81,10 +84,12 @@ def _eval_test_metrics(diffusion, model, cfg, device, cache_dir, nll_num, recon_
         n_nll = min(nll_num, max_n)
         idx = np.arange(n_nll)
         nll_batch = min(batch_size, 16 if cfg.image_size >= 256 else 64)
+        n_nll_batches = (n_nll + nll_batch - 1) // nll_batch
+        print(f'[eval] computing VLB NLL & rate-distortion on {n_nll} {split} images...', flush=True)
         total_bpd, count = 0.0, 0
         rd_accum = None
         torch.manual_seed(2024)
-        for s in range(0, n_nll, nll_batch):
+        for b_idx, s in enumerate(range(0, n_nll, nll_batch), 1):
             arr = data.get_batch_uint8(idx[s:s + nll_batch])
             x0 = torch.from_numpy(arr).to(device).float() / 127.5 - 1.0
             bpd, rd_curve = diffusion.vlb_and_rate_distortion(model, x0, report_every=100)
@@ -101,6 +106,7 @@ def _eval_test_metrics(diffusion, model, cfg, device, cache_dir, nll_num, recon_
                     acc['rate_bpd'] += r['rate_bpd'] * bs
                     acc['distortion_rmse'] += r['distortion_rmse'] * bs
             count += bs
+            print(f'[eval] VLB batch {b_idx}/{n_nll_batches}', flush=True)
         out['vlb_nll_bpd'] = total_bpd / count
         out['vlb_nll_num'] = count
         if rd_accum:
@@ -128,6 +134,7 @@ def evaluate_checkpoint(
     recon_num=512,
     eval_test_fid=True,
     ddim_sweep=False,
+    sweep_only=False,
     sweep_num=10000,
     rank=0,
     world=1,
@@ -144,6 +151,8 @@ def evaluate_checkpoint(
     steps = cfg.ddim_steps if steps is None else steps
     eta = cfg.ddim_eta if eta is None else eta
     spacing = cfg.ddim_spacing if spacing is None else spacing
+    if sweep_only:
+        ddim_sweep = True
     if batch_size is None:
         batch_size = 32 if cfg.image_size >= 256 else (64 if cfg.image_size >= 64 else 250)
 
@@ -158,55 +167,72 @@ def evaluate_checkpoint(
         os.makedirs(fake_dir)
         os.makedirs(real_dir)
         os.makedirs(test_dir)
+        os.makedirs(out_dir, exist_ok=True)
     if world > 1:
         dist.barrier()
 
-    sample_sec = _sample_to_dir(
-        diffusion, model, cfg, num, batch_size, sampler, steps, eta, spacing, fake_dir, rank, world
-    )
-
     result = None
-    if rank == 0:
-        train_data = ArrayData(cfg, batch_size, device, seed=0, cache_dir=cache_dir, split='train')
-        n_real = _export_real_pngs(train_data, num_real, real_dir)
-        metrics = torch_fidelity.calculate_metrics(
-            input1=fake_dir, input2=real_dir, cuda=device.type == 'cuda',
-            fid=True, isc=(cfg.dataset == 'cifar10'), verbose=False,
+    if sweep_only:
+        if rank == 0:
+            train_data = ArrayData(cfg, batch_size, device, seed=0, cache_dir=cache_dir, split='train')
+            n_real = _export_real_pngs(train_data, num_real, real_dir)
+            print(f'[sweep] exported {n_real} real train images for FID reference', flush=True)
+    else:
+        if rank == 0:
+            print(f'[eval] generating {num} samples for {cfg.name} step {step} '
+                  f'({sampler}, steps={steps}, eta={eta}, spacing={spacing})...', flush=True)
+        sample_sec = _sample_to_dir(
+            diffusion, model, cfg, num, batch_size, sampler, steps, eta, spacing, fake_dir, rank, world
         )
-        result = {
-            'run': cfg.name,
-            'step': step,
-            'sampler': sampler,
-            'steps': cfg.timesteps if sampler == 'ddpm' else steps,
-            'ddim_steps': steps,
-            'eta': str(eta),
-            'spacing': spacing,
-            'num_fake': num,
-            'num_real': n_real,
-            'sample_seconds': round(sample_sec, 2),
-            **metrics,
-        }
 
-        if eval_test_fid and resolve_cache(cfg, cache_dir, 'test')[0] is not None:
-            test_data = ArrayData(cfg, batch_size, device, seed=0, cache_dir=cache_dir, split='test')
-            n_test = _export_real_pngs(test_data, min(num_real, len(test_data)), test_dir)
-            test_metrics = torch_fidelity.calculate_metrics(
-                input1=fake_dir, input2=test_dir, cuda=device.type == 'cuda',
-                fid=True, isc=False, verbose=False,
+        if rank == 0:
+            train_data = ArrayData(cfg, batch_size, device, seed=0, cache_dir=cache_dir, split='train')
+            n_real = _export_real_pngs(train_data, num_real, real_dir)
+            print(f'[eval] computing train FID{"/IS" if cfg.dataset == "cifar10" else ""} '
+                  f'({num} fake vs {n_real} real)...', flush=True)
+            t_fid = time.time()
+            metrics = torch_fidelity.calculate_metrics(
+                input1=fake_dir, input2=real_dir, cuda=device.type == 'cuda',
+                fid=True, isc=(cfg.dataset == 'cifar10'), verbose=True,
             )
-            result['test_fid'] = test_metrics['frechet_inception_distance']
-            result['num_test_real'] = n_test
+            print(f'[eval] train FID/IS done in {time.time() - t_fid:.1f}s', flush=True)
+            result = {
+                'run': cfg.name,
+                'step': step,
+                'sampler': sampler,
+                'steps': cfg.timesteps if sampler == 'ddpm' else steps,
+                'ddim_steps': steps,
+                'eta': str(eta),
+                'spacing': spacing,
+                'num_fake': num,
+                'num_real': n_real,
+                'sample_seconds': round(sample_sec, 2),
+                **metrics,
+            }
 
-        extra = _eval_test_metrics(
-            diffusion, model, cfg, device, cache_dir, nll_num, recon_num, steps, spacing, batch_size
-        )
-        result.update(extra)
+            if eval_test_fid and resolve_cache(cfg, cache_dir, 'test')[0] is not None:
+                test_data = ArrayData(cfg, batch_size, device, seed=0, cache_dir=cache_dir, split='test')
+                n_test = _export_real_pngs(test_data, min(num_real, len(test_data)), test_dir)
+                print(f'[eval] computing test FID ({num} fake vs {n_test} real test)...', flush=True)
+                t_test = time.time()
+                test_metrics = torch_fidelity.calculate_metrics(
+                    input1=fake_dir, input2=test_dir, cuda=device.type == 'cuda',
+                    fid=True, isc=False, verbose=True,
+                )
+                result['test_fid'] = test_metrics['frechet_inception_distance']
+                result['num_test_real'] = n_test
+                print(f'[eval] test FID done in {time.time() - t_test:.1f}s: '
+                      f'{result["test_fid"]:.4f}', flush=True)
 
-        os.makedirs(out_dir, exist_ok=True)
-        out_path = os.path.join(out_dir, f'metrics_{cfg.name}_{step}.json')
-        with open(out_path, 'w') as f:
-            json.dump(result, f, indent=2)
-        print(json.dumps(result, indent=2), flush=True)
+            extra = _eval_test_metrics(
+                diffusion, model, cfg, device, cache_dir, nll_num, recon_num, steps, spacing, batch_size
+            )
+            result.update(extra)
+
+            out_path = os.path.join(out_dir, f'metrics_{cfg.name}_{step}.json')
+            with open(out_path, 'w') as f:
+                json.dump(result, f, indent=2)
+            print(json.dumps(result, indent=2), flush=True)
 
     if ddim_sweep:
         sweep_results = []
@@ -215,9 +241,11 @@ def evaluate_checkpoint(
             for e in ('0.0', '0.5', '1.0', 'hat')
             for s in (10, 20, 50, 100)
         ]
-        for s_steps, s_eta in sweep_configs:
+        for idx, (s_steps, s_eta) in enumerate(sweep_configs, 1):
             s_dir = os.path.join(work, f'sweep_{s_steps}_{s_eta}')
             if rank == 0:
+                print(f'[sweep] {idx}/{len(sweep_configs)}: sampling {sweep_num} images '
+                      f'(steps={s_steps}, eta={s_eta})...', flush=True)
                 shutil.rmtree(s_dir, ignore_errors=True)
                 os.makedirs(s_dir)
             if world > 1:
@@ -227,9 +255,10 @@ def evaluate_checkpoint(
                 s_dir, rank, world
             )
             if rank == 0:
+                print(f'[sweep] {idx}/{len(sweep_configs)}: computing FID...', flush=True)
                 m = torch_fidelity.calculate_metrics(
                     input1=s_dir, input2=real_dir, cuda=device.type == 'cuda',
-                    fid=True, isc=False, verbose=False,
+                    fid=True, isc=False, verbose=True,
                 )
                 entry = {
                     'steps': s_steps,

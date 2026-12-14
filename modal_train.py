@@ -83,18 +83,32 @@ def pipeline(run, run_name, hours, batch_size, lr, total_steps, base_ch, ch_mult
             sh('train', *extra, parallel=True)
             commit()
 
-    latest = os.path.join(run_dir, 'latest.pt')
-    report = os.path.join(run_dir, 'report')
-    sh('sample', '--ckpt', latest, '--eval-out', report)
-    commit()
+    import torch
 
-    eval_args = ['--ckpt', latest, '--cache-dir', cache, '--eval-out', os.path.join(report, 'final')]
-    if fid_num:
-        eval_args += ['--num', fid_num]
-    if ddim_sweep:
-        eval_args.append('--ddim-sweep')
-    sh('eval', *eval_args, parallel=True)
-    commit()
+    latest = os.path.join(run_dir, 'latest.pt')
+    if not os.path.exists(latest):
+        emas = sorted(glob.glob(os.path.join(run_dir, 'ema_*.pt')))
+        if not emas:
+            raise FileNotFoundError(f'no latest.pt or ema_*.pt found in {run_dir}')
+        latest = emas[-1]
+    final_step = int(torch.load(latest, map_location='cpu', mmap=True)['step'])
+
+    report = os.path.join(run_dir, 'report')
+    if not glob.glob(os.path.join(report, f'grid_{run_name}_{final_step}_*.png')):
+        sh('sample', '--ckpt', latest, '--eval-out', report)
+        commit()
+    else:
+        print(f'[*] sample grids for step {final_step} already exist; skipping', flush=True)
+
+    final_dir = os.path.join(report, 'final')
+    if not os.path.exists(os.path.join(final_dir, f'metrics_{run_name}_{final_step}.json')):
+        eval_args = ['--ckpt', latest, '--cache-dir', cache, '--eval-out', final_dir]
+        if fid_num:
+            eval_args += ['--num', fid_num]
+        sh('eval', *eval_args, parallel=True)
+        commit()
+    else:
+        print(f'[*] final eval for step {final_step} already exists; skipping', flush=True)
 
     # Optional FID curve across saved milestones (10k samples each for fast curve tracking)
     snapshots = sorted(glob.glob(os.path.join(run_dir, 'ema_*.pt')))
@@ -106,6 +120,10 @@ def pipeline(run, run_name, hours, batch_size, lr, total_steps, base_ch, ch_mult
             sh('eval', '--ckpt', snapshots[i], '--cache-dir', cache, '--eval-out', curve_dir,
                '--num', 10000, '--nll-num', 0, '--recon-num', 0, parallel=True)
             commit()
+
+    if ddim_sweep and not os.path.exists(os.path.join(report, f'ddim_sweep_{run_name}_{final_step}.json')):
+        sh('eval', '--ckpt', latest, '--cache-dir', cache, '--eval-out', report, '--sweep-only', parallel=True)
+        commit()
 
     subprocess.run([sys.executable, 'tools/make_figures.py', run_dir, '--title', run_name],
                    cwd=code, check=True)
