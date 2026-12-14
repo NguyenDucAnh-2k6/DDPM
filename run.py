@@ -64,6 +64,8 @@ def parse_args():
     p.add_argument('--base-ch', type=int)
     p.add_argument('--ch-mults', help='comma-separated channel multipliers, e.g. 1,2,2,2')
     p.add_argument('--num-heads', type=int)
+    p.add_argument('--schedule', choices=['linear', 'cosine'], help='noise schedule override')
+    p.add_argument('--name', help='optional run folder name override')
     p.add_argument('--lr', type=float)
     p.add_argument('--max-images', type=int)
     p.add_argument('--compile', action='store_true')
@@ -279,8 +281,16 @@ def _parse_ch_mults(spec):
 
 def main():
     args = parse_args()
+    base_cfg = get_config(args.run)
+    run_name = args.name or (
+        f'{base_cfg.name}_{args.schedule}'
+        if (args.schedule and args.schedule != base_cfg.schedule)
+        else None
+    )
     cfg = get_config(
         args.run,
+        name=run_name,
+        schedule=args.schedule,
         total_steps=args.total_steps,
         batch_size=args.batch_size,
         base_ch=args.base_ch,

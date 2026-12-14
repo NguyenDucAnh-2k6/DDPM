@@ -65,11 +65,23 @@ PRESETS = {
         batch_size=128, total_steps=500_000, lr=2e-4, hflip=True,
         ddim_spacing='linear',
     ),
+    'celeba_cosine': Config(
+        name='celeba_cosine', dataset='celeba', image_size=64,
+        base_ch=128, ch_mults=(1, 2, 2, 2, 4), num_heads=1, dropout=0.0,
+        schedule='cosine', batch_size=128, total_steps=500_000, lr=2e-4, hflip=True,
+        ddim_spacing='linear',
+    ),
     # Alias kept for convenience / existing run names
     'celeba64': Config(
         name='celeba64', dataset='celeba', image_size=64,
         base_ch=128, ch_mults=(1, 2, 2, 2, 4), num_heads=1, dropout=0.0,
         batch_size=128, total_steps=500_000, lr=2e-4, hflip=True,
+        ddim_spacing='linear',
+    ),
+    'celeba64_cosine': Config(
+        name='celeba64_cosine', dataset='celeba', image_size=64,
+        base_ch=128, ch_mults=(1, 2, 2, 2, 4), num_heads=1, dropout=0.0,
+        schedule='cosine', batch_size=128, total_steps=500_000, lr=2e-4, hflip=True,
         ddim_spacing='linear',
     ),
     # CelebA-HQ 256x256 (DDPM Appendix B: 6 resolutions 256->4, 114M params, lr 2e-5, 500k steps)
@@ -91,6 +103,12 @@ PRESETS = {
         name='bedroom64', dataset='bedroom', image_size=64,
         base_ch=128, ch_mults=(1, 1, 2, 2, 4), num_heads=1, dropout=0.0,
         batch_size=64, total_steps=500_000, lr=2e-4, hflip=False,
+        ddim_spacing='linear',
+    ),
+    'bedroom64_cosine': Config(
+        name='bedroom64_cosine', dataset='bedroom', image_size=64,
+        base_ch=128, ch_mults=(1, 1, 2, 2, 4), num_heads=1, dropout=0.0,
+        schedule='cosine', batch_size=64, total_steps=500_000, lr=2e-4, hflip=False,
         ddim_spacing='linear',
     ),
     # Lightweight sanity-check presets
