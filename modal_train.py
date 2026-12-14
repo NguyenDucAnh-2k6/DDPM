@@ -31,8 +31,9 @@ image = image.add_local_dir('tools', f'{CODE}/tools', ignore=['**/__pycache__'])
 image = image.add_local_file('run.py', f'{CODE}/run.py')
 
 
-def pipeline(run, hours, batch_size, lr, total_steps, ddim_sweep, eval_only,
-             out, cache, code, commit=lambda: None, gpus=1, compile=False, clock_token=''):
+def pipeline(run, hours, batch_size, lr, total_steps, base_ch, ch_mults, num_heads, max_images,
+             fid_num, ddim_sweep, eval_only, out, cache, code, commit=lambda: None, gpus=1,
+             compile=False, clock_token=''):
     run_dir = os.path.join(out, run)
     os.makedirs(run_dir, exist_ok=True)
 
@@ -44,7 +45,10 @@ def pipeline(run, hours, batch_size, lr, total_steps, ddim_sweep, eval_only,
         print('$', ' '.join(cmd), flush=True)
         subprocess.run(cmd, cwd=code, check=True)
 
-    sh('prepare', '--cache-dir', cache)
+    prep_args = ['--cache-dir', cache]
+    if max_images:
+        prep_args += ['--max-images', max_images]
+    sh('prepare', *prep_args)
 
     if not eval_only:
         start_file = os.path.join(run_dir, 'started.json')
@@ -65,6 +69,14 @@ def pipeline(run, hours, batch_size, lr, total_steps, ddim_sweep, eval_only,
                      '--batch-size', batch_size, '--lr', lr]
             if total_steps:
                 extra += ['--total-steps', total_steps]
+            if base_ch:
+                extra += ['--base-ch', base_ch]
+            if ch_mults:
+                extra += ['--ch-mults', ch_mults]
+            if num_heads:
+                extra += ['--num-heads', num_heads]
+            if max_images:
+                extra += ['--max-images', max_images]
             if compile:
                 extra.append('--compile')
             sh('train', *extra, parallel=True)
@@ -76,6 +88,8 @@ def pipeline(run, hours, batch_size, lr, total_steps, ddim_sweep, eval_only,
     commit()
 
     eval_args = ['--ckpt', latest, '--cache-dir', cache, '--eval-out', os.path.join(report, 'final')]
+    if fid_num:
+        eval_args += ['--num', fid_num]
     if ddim_sweep:
         eval_args.append('--ddim-sweep')
     sh('eval', *eval_args, parallel=True)
@@ -103,9 +117,10 @@ def log_gpus(stop, every=300):
         subprocess.run(['nvidia-smi', f'--query-gpu={query}', '--format=csv,noheader'])
 
 
-@app.function(image=image, gpu=GPU, cpu=8.0, memory=32768, volumes={'/runs': volume},
+@app.function(image=image, gpu=GPU, cpu=4.0, memory=16384, volumes={'/runs': volume},
               timeout=int(11.5 * 3600), retries=modal.Retries(max_retries=3, initial_delay=30.0))
-def run_remote(run, hours, batch_per_gpu, total_steps, ddim_sweep, eval_only, clock_token=''):
+def run_remote(run, hours, batch_per_gpu, total_steps, base_ch, ch_mults, num_heads, lr,
+               max_images, fid_num, ddim_sweep, eval_only, clock_token=''):
     import torch
     if CODE not in sys.path:
         sys.path.insert(0, CODE)
@@ -113,8 +128,8 @@ def run_remote(run, hours, batch_per_gpu, total_steps, ddim_sweep, eval_only, cl
     cfg = get_config(run)
     gpus = torch.cuda.device_count()
     batch_size = (batch_per_gpu * gpus) if batch_per_gpu > 0 else cfg.batch_size
-    lr = cfg.lr * (batch_size / cfg.batch_size) ** 0.5
-    print(f'{run} | {gpus} GPU(s) | batch {batch_size} | lr {lr:.2e}', flush=True)
+    eff_lr = lr if lr > 0 else cfg.lr * (batch_size / cfg.batch_size) ** 0.5
+    print(f'{run} | {gpus} GPU(s) | batch {batch_size} | lr {eff_lr:.2e}', flush=True)
 
     stop = threading.Event()
 
@@ -125,9 +140,9 @@ def run_remote(run, hours, batch_per_gpu, total_steps, ddim_sweep, eval_only, cl
     threading.Thread(target=commit_periodically, daemon=True).start()
     threading.Thread(target=log_gpus, args=(stop,), daemon=True).start()
     try:
-        pipeline(run, hours, batch_size, lr, total_steps, ddim_sweep, eval_only,
-                 out='/runs', cache='/tmp/cache', code=CODE, commit=volume.commit,
-                 gpus=gpus, compile=True, clock_token=clock_token)
+        pipeline(run, hours, batch_size, eff_lr, total_steps, base_ch, ch_mults, num_heads,
+                 max_images, fid_num, ddim_sweep, eval_only, out='/runs', cache='/tmp/cache',
+                 code=CODE, commit=volume.commit, gpus=gpus, compile=True, clock_token=clock_token)
     finally:
         stop.set()
         volume.commit()
@@ -135,8 +150,10 @@ def run_remote(run, hours, batch_per_gpu, total_steps, ddim_sweep, eval_only, cl
 
 @app.local_entrypoint()
 def main(run: str = 'cifar10', hours: float = 10.5, batch_per_gpu: int = 0,
-         total_steps: int = 0, resume: bool = False, eval_only: bool = False,
-         ddim_sweep: bool = False):
+         total_steps: int = 0, base_ch: int = 0, ch_mults: str = '',
+         num_heads: int = 0, lr: float = 0.0, max_images: int = 0, fid_num: int = 0,
+         resume: bool = False, eval_only: bool = False, ddim_sweep: bool = False):
     token = str(time.time()) if resume else ''
     print(f'launching {run} on {GPU}...', flush=True)
-    run_remote.remote(run, hours, batch_per_gpu, total_steps, ddim_sweep, eval_only, token)
+    run_remote.remote(run, hours, batch_per_gpu, total_steps, base_ch, ch_mults,
+                      num_heads, lr, max_images, fid_num, ddim_sweep, eval_only, token)
