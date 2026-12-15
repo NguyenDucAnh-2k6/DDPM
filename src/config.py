@@ -56,7 +56,7 @@ PRESETS = {
         name='cifar10_cosine', dataset='cifar10', image_size=32,
         base_ch=128, ch_mults=(1, 2, 2, 2), num_heads=1, dropout=0.1,
         schedule='cosine', batch_size=128, total_steps=800_000, lr=2e-4, hflip=True,
-        ddim_spacing='quad',
+        ddim_spacing='linear',  # Improved DDPM Footnote 1: avoid quad spacing with cosine
     ),
     # CelebA 64x64 (DDIM Appendix D.1: 5 resolutions 64->4, StyleGAN crop, linear DDIM)
     'celeba': Config(

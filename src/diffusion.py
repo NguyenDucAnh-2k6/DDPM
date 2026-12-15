@@ -72,6 +72,7 @@ class Diffusion:
         posterior_var = betas * (1.0 - alpha_bar_prev) / (1.0 - alpha_bar)
 
         self.timesteps = cfg.timesteps
+        self.schedule = cfg.schedule
         self.device = device
         self.betas = betas.float().to(device)
         self.alphas = alphas.float().to(device)
@@ -112,13 +113,19 @@ class Diffusion:
         return x0, eps
 
     def _timestep_sequence(self, steps, spacing):
-        """DDIM sub-sequence tau (Appendix D.2): floor(c * i) or floor(c * i^2), reversed."""
+        """DDIM sub-sequence tau (linear: App. D.2; cosine: Improved DDPM Sec. 4 constant stride)."""
         if steps <= 0:
             raise ValueError(f'steps must be positive, got {steps}')
         if steps >= self.timesteps:
             return list(range(self.timesteps - 1, -1, -1))
         if steps == 1:
-            return [self.timesteps - 1]
+            return [0 if self.schedule == 'cosine' else self.timesteps - 1]
+
+        if self.schedule == 'cosine':
+            # Improved DDPM Sec. 4 & Footnote 1: stop before t=T-1 (alpha_bar ~ 0) and avoid quad
+            c = self.timesteps / steps
+            seq = [int(math.floor(c * i)) for i in range(steps)]
+            return list(reversed(seq))
 
         last = self.timesteps - 1
         if spacing in ('linear', 'uniform'):
@@ -150,7 +157,7 @@ class Diffusion:
             return torch.randn(shape, generator=generator).to(self.device)
 
         if clip_denoised is None:
-            clip_denoised = (sampler == 'ddpm')
+            clip_denoised = (sampler == 'ddpm' or self.schedule == 'cosine')
 
         x = x_T.to(self.device) if x_T is not None else noise()
         if sampler == 'ddpm':
@@ -236,7 +243,7 @@ class Diffusion:
             x = a_bar_next.sqrt() * (x / a_bar.sqrt() + (coeff_next - coeff_cur) * eps)
 
         x_rec = self.sample(model, x.shape, sampler='ddim', steps=steps, eta=0.0,
-                            spacing=spacing, clip_denoised=False, x_T=x)
+                            spacing=spacing, clip_denoised=None, x_T=x)
         x_rec_01 = (x_rec.clamp(-1.0, 1.0) + 1.0) * 0.5
         x0_01 = (x0 + 1.0) * 0.5
         return F.mse_loss(x_rec_01, x0_01).item()

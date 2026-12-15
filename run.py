@@ -311,6 +311,9 @@ def main():
         if (args.schedule and args.schedule != base_cfg.schedule)
         else None
     )
+    spacing = args.spacing
+    if spacing is None and args.schedule == 'cosine' and base_cfg.ddim_spacing == 'quad':
+        spacing = 'linear'
     cfg = get_config(
         args.run,
         name=run_name,
@@ -323,7 +326,7 @@ def main():
         lr=args.lr,
         max_images=args.max_images,
         ddim_steps=args.steps,
-        ddim_spacing=args.spacing,
+        ddim_spacing=spacing,
         ddim_eta=args.eta,
         fid_num=args.num,
     )
