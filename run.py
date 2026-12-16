@@ -22,7 +22,7 @@ from src.config import PRESETS, get_config
 from src.data import ArrayData, prepare
 from src.diffusion import Diffusion
 from src.eval import evaluate_checkpoint, generate_samples
-from src.gan import build_gan, gan_d_loss, gan_g_loss, sample_gan
+from src.gan import build_gan, gan_d_loss, gan_d_loss_part, gan_g_loss, sample_gan
 from src.network import UNet
 from src.utils import (
     cleanup_distributed,
@@ -196,15 +196,15 @@ def train_stage(args, cfg, rank, world, device):
         log(f'[*] already reached {start_step}/{cfg.total_steps} steps; skipping training')
         return resume or os.path.join(run_dir, 'latest.pt')
 
-    net = DDP(model, device_ids=[device.index] if device.type == 'cuda' else None) if world > 1 else model
-    net_d = (
-        DDP(disc, device_ids=[device.index] if device.type == 'cuda' else None)
-        if (world > 1 and disc is not None) else disc
-    )
-    if args.compile:
-        net = torch.compile(net)
-        if net_d is not None:
-            net_d = torch.compile(net_d)
+    # Compile inner modules before DDP so Dynamo never traces DDP's C++ buffer broadcasts.
+    model_run = torch.compile(model) if args.compile else model
+    disc_run = (torch.compile(disc) if args.compile else disc) if disc is not None else None
+    if world > 1:
+        dev_ids = [device.index] if device.type == 'cuda' else None
+        net = DDP(model_run, device_ids=dev_ids, broadcast_buffers=is_ddpm)
+        net_d = DDP(disc_run, device_ids=dev_ids, broadcast_buffers=False) if disc_run is not None else None
+    else:
+        net, net_d = model_run, disc_run
     diffusion = Diffusion(cfg, device) if is_ddpm else None
     assert cfg.batch_size % world == 0, 'batch_size must be divisible by the number of GPUs'
     per_gpu = cfg.batch_size // world
@@ -313,13 +313,27 @@ def train_stage(args, cfg, rank, world, device):
                     x_real = data.next()
                     z = torch.randn(x_real.shape[0], cfg.z_dim, device=device)
                     sync_ctx = net_d.no_sync() if (world > 1 and acc_i < accum - 1) else nullcontext()
-                    with sync_ctx:
-                        with torch.autocast(device.type, dtype=amp_dtype, enabled=device.type == 'cuda'):
-                            with torch.no_grad():
-                                x_fake = net(z)
-                            loss_d = gan_d_loss(cfg.model_type, net_d(x_real), net_d(x_fake.detach())) / accum
-                        scaler_d.scale(loss_d).backward()
-                    d_accum += loss_d.detach()
+                    with torch.no_grad(), torch.autocast(device.type, dtype=amp_dtype, enabled=device.type == 'cuda'):
+                        x_fake = model_run(z)
+                    if cfg.model_type == 'sngan':
+                        # Single concatenated forward avoids double in-place spectral_norm updates per backward.
+                        with sync_ctx:
+                            with torch.autocast(device.type, dtype=amp_dtype, enabled=device.type == 'cuda'):
+                                d_real, d_fake = net_d(torch.cat([x_real, x_fake.detach()], dim=0)).chunk(2)
+                                loss_d = gan_d_loss(cfg.model_type, d_real, d_fake) / accum
+                            scaler_d.scale(loss_d).backward()
+                        d_accum += loss_d.detach()
+                    else:
+                        # DCGAN: keep real & fake BatchNorm statistics separate across independent backward passes.
+                        with (net_d.no_sync() if world > 1 else nullcontext()):
+                            with torch.autocast(device.type, dtype=amp_dtype, enabled=device.type == 'cuda'):
+                                loss_r = gan_d_loss_part(cfg.model_type, net_d(x_real), True) / accum
+                            scaler_d.scale(loss_r).backward()
+                        with sync_ctx:
+                            with torch.autocast(device.type, dtype=amp_dtype, enabled=device.type == 'cuda'):
+                                loss_f = gan_d_loss_part(cfg.model_type, net_d(x_fake.detach()), False) / accum
+                            scaler_d.scale(loss_f).backward()
+                        d_accum += loss_r.detach() + loss_f.detach()
                 scaler_d.unscale_(opt_d)
                 if cfg.grad_clip > 0:
                     torch.nn.utils.clip_grad_norm_(disc.parameters(), cfg.grad_clip)
@@ -328,6 +342,7 @@ def train_stage(args, cfg, rank, world, device):
                 step_d_loss += d_accum
             step_d_loss = step_d_loss / cfg.n_dis
 
+            disc.eval()
             for p in disc.parameters():
                 p.requires_grad_(False)
             optimizer.zero_grad(set_to_none=True)
@@ -337,11 +352,12 @@ def train_stage(args, cfg, rank, world, device):
                 sync_ctx = net.no_sync() if (world > 1 and acc_i < accum - 1) else nullcontext()
                 with sync_ctx:
                     with torch.autocast(device.type, dtype=amp_dtype, enabled=device.type == 'cuda'):
-                        loss_g = gan_g_loss(cfg.model_type, net_d(net(z))) / accum
+                        loss_g = gan_g_loss(cfg.model_type, disc_run(net(z))) / accum
                     scaler.scale(loss_g).backward()
                 step_g_loss += loss_g.detach()
             for p in disc.parameters():
                 p.requires_grad_(True)
+            disc.train()
             scaler.unscale_(optimizer)
             if cfg.grad_clip > 0:
                 torch.nn.utils.clip_grad_norm_(model.parameters(), cfg.grad_clip)

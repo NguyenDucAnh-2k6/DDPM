@@ -233,14 +233,17 @@ def build_gan(cfg):
 
 def gan_d_loss(model_type, d_real, d_fake):
     """Discriminator hinge loss (Miyato et al. Eq. 16) or non-saturating BCE (Goodfellow et al.)."""
-    r, f = d_real.float(), d_fake.float()
+    return gan_d_loss_part(model_type, d_real, True) + gan_d_loss_part(model_type, d_fake, False)
+
+
+def gan_d_loss_part(model_type, logits, is_real):
+    """Single-branch discriminator loss so real and fake passes can backprop independently."""
+    x = logits.float()
     if model_type == 'sngan':
-        return F.relu(1.0 - r).mean() + F.relu(1.0 + f).mean()
+        return F.relu(1.0 - x).mean() if is_real else F.relu(1.0 + x).mean()
     if model_type == 'dcgan':
-        return (
-            F.binary_cross_entropy_with_logits(r, torch.ones_like(r))
-            + F.binary_cross_entropy_with_logits(f, torch.zeros_like(f))
-        )
+        target = torch.ones_like(x) if is_real else torch.zeros_like(x)
+        return F.binary_cross_entropy_with_logits(x, target)
     raise ValueError(f"Unknown GAN model_type '{model_type}'")
 
 
