@@ -342,7 +342,8 @@ def train_stage(args, cfg, rank, world, device):
                 step_d_loss += d_accum
             step_d_loss = step_d_loss / cfg.n_dis
 
-            disc.eval()
+            if cfg.model_type == 'sngan':
+                disc.eval()
             for p in disc.parameters():
                 p.requires_grad_(False)
             optimizer.zero_grad(set_to_none=True)
@@ -357,7 +358,8 @@ def train_stage(args, cfg, rank, world, device):
                 step_g_loss += loss_g.detach()
             for p in disc.parameters():
                 p.requires_grad_(True)
-            disc.train()
+            if cfg.model_type == 'sngan':
+                disc.train()
             scaler.unscale_(optimizer)
             if cfg.grad_clip > 0:
                 torch.nn.utils.clip_grad_norm_(model.parameters(), cfg.grad_clip)
